@@ -3689,6 +3689,7 @@
       "title": "Payment",
       "subtitle": "Table {number} · {orders} orders",
       "received_label": "Received ({symbol})",
+      "split_payment": "Split payment (USD + KHR)",
       "quick_exact": "Exact",
       "quick_clear": "Clear",
       "received": "Received",

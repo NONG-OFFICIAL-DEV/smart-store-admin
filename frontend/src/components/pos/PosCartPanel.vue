@@ -330,9 +330,13 @@
   // 'checkout-cancelled' only fires for the latter.
   let justConfirmed = false
 
-  function onDialogConfirm(cashTendered) {
+  function onDialogConfirm(cashReceived) {
     justConfirmed = true
-    emit('checkout', { payment_method: paymentMethod.value, cash_tendered: cashTendered })
+    emit('checkout', {
+      payment_method: paymentMethod.value,
+      received_usd: cashReceived?.receivedUsd,
+      received_khr: cashReceived?.receivedKhr
+    })
   }
 
   watch(checkoutDialogOpen, open => {

@@ -716,7 +716,7 @@
     publishCartState()
   }
 
-  async function submitOrder({ payment_method, cash_tendered }) {
+  async function submitOrder({ payment_method, received_usd, received_khr }) {
     // Belt-and-suspenders — PosCartPanel's beforeCheckout prop already
     // gates this before any dialog opens, but submitOrder() is reachable
     // independently (e.g. a future caller), so re-check rather than rely
@@ -732,7 +732,8 @@
       const { data } = await submitFoodOrderApi({
         branch_id: branchId.value,
         payment_method,
-        cash_tendered,
+        received_usd,
+        received_khr,
         order_type: posStore.orderType,
         table_id:
           posStore.orderType === 'dine_in'

@@ -284,6 +284,41 @@ class CoffeePosOrderTest extends TestCase
         $this->assertSame(0.0, (float) $modifier->price_adjustment);
     }
 
+    public function test_a_custom_modifier_value_defaults_to_a_percent_suffix_when_none_is_configured(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        // No custom_suffix set at all — this used to print as a bare "25"
+        // with no "%" on the receipt instead of "25%".
+        $group = ModifierGroup::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Sugar Level',
+            'selection_type' => 'single',
+            'allow_custom_value' => true,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'quantity' => 1,
+                    'custom_modifier_values' => [
+                        ['group_id' => $group->id, 'value' => '25'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        $order = Order::findOrFail($data['id']);
+        $modifier = $order->items->first()->modifiers->first();
+        $this->assertSame('25%', $modifier->custom_value);
+    }
+
     public function test_a_modifier_option_belonging_to_another_tenant_contributes_no_price(): void
     {
         [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
@@ -467,5 +502,76 @@ class CoffeePosOrderTest extends TestCase
         $payment = \App\Models\Payment::where('order_id', $orderId)->first();
         $this->assertNotNull($payment);
         $this->assertNull($payment->cash_drawer_id);
+    }
+
+    public function test_a_mixed_usd_and_khr_cash_payment_computes_received_amounts_and_change(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantMixedCash');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'received_usd' => 3,
+            'received_khr' => 8200, // 8200 / 4100 = $2.00 equivalent
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1], // total $4.50
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        $payment = \App\Models\Payment::findOrFail($data['payment_id']);
+
+        $this->assertEquals(['USD' => 3.0, 'KHR' => 8200.0], $payment->received_amounts);
+        // Received $3 + $2 (8200 KHR @ 4100) = $5.00 against a $4.50 total.
+        $this->assertSame(0.5, (float) $payment->change_given);
+    }
+
+    public function test_a_khr_only_cash_payment_stores_only_khr_in_received_amounts(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantKhrCash');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'received_khr' => 18450, // exactly $4.50 @ 4100
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        $payment = \App\Models\Payment::findOrFail($data['payment_id']);
+
+        $this->assertEquals(['KHR' => 18450.0], $payment->received_amounts);
+        $this->assertSame(0.0, (float) $payment->change_given);
+    }
+
+    public function test_a_legacy_cash_tendered_request_still_computes_change_correctly(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantLegacyCash');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        // No received_usd/received_khr at all — an older client (or a
+        // caller that never adopted the split fields) sending only the
+        // original single-currency cash_tendered must keep working.
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'cash_tendered' => 5,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1], // total $4.50
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        $payment = \App\Models\Payment::findOrFail($data['payment_id']);
+
+        $this->assertEquals(['USD' => 5.0], $payment->received_amounts);
+        $this->assertSame(0.5, (float) $payment->change_given);
     }
 }

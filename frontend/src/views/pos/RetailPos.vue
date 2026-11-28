@@ -461,7 +461,7 @@
     publishCartState()
   }
 
-  async function submitOrder({ payment_method, cash_tendered }) {
+  async function submitOrder({ payment_method, received_usd, received_khr }) {
     // Captured before posStore.clear() below wipes it — the redemption
     // can only be confirmed once the order it applies to actually exists.
     const redemption = posStore.redemption
@@ -471,7 +471,8 @@
       const { data } = await submitRetailOrderApi({
         branch_id: branchId.value,
         payment_method,
-        cash_tendered,
+        received_usd,
+        received_khr,
         customer_type: customerType.value,
         customer_id: posStore.customerId || undefined,
         discount_amount: posStore.discountAmount || undefined,

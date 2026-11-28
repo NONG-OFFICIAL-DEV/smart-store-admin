@@ -74,6 +74,29 @@ const isAndroid = () => /android/i.test(navigator.userAgent)
 const line = () => '-'.repeat(CHAR_WIDTH) + LF
 const dLine = () => '='.repeat(CHAR_WIDTH) + LF
 
+// The WebUSB/QZ Tray paths rasterize text onto a <canvas> — unlike normal
+// DOM text, canvas fillText() does NOT wait for a webfont to finish
+// loading; drawing before it's ready silently falls back to a default
+// system font and never retries, baking that wrong font into the
+// printed bitmap forever. Called once before any canvas-based print starts.
+let fontsLoadPromise = null
+function ensureFontsLoaded() {
+  if (!fontsLoadPromise) {
+    fontsLoadPromise = Promise.all([
+      document.fonts.load('700 24px Inter'),
+      document.fonts.load('400 24px Inter'),
+      document.fonts.load('400 24px "Noto Sans Khmer"'),
+      document.fonts.load('700 24px "Noto Sans Khmer"')
+    ])
+      .then(() => document.fonts.ready)
+      .catch(() => {
+        // Best-effort — proceed with whatever's available rather than
+        // blocking the print entirely on a font CDN hiccup.
+      })
+  }
+  return fontsLoadPromise
+}
+
 // ── Auto-reconnect to previously paired USB printer ───────────────────────
 async function autoConnectUsb(state) {
   try {
@@ -103,7 +126,7 @@ function textToEscPosImage(text, { bold = false, fontSize = 22, align = 'left' }
   const canvas = document.createElement('canvas')
   const lineH = fontSize + 10
   canvas.width = PAPER_WIDTH_PX
-  const fontStr = (bold ? 'bold ' : '') + `${fontSize}px Hanuman, "Noto Sans Khmer", Arial, sans-serif`
+  const fontStr = (bold ? 'bold ' : '') + `${fontSize}px Inter, "Noto Sans Khmer", Arial, sans-serif`
   const ctx = canvas.getContext('2d')
   ctx.font = fontStr
 
@@ -178,7 +201,7 @@ function tableRowToEscPosImage(cols, { bold = false, fontSize = 20, marginTop = 
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = '#000'
-  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Hanuman, "Noto Sans Khmer", Arial, sans-serif`
+  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Inter, "Noto Sans Khmer", Arial, sans-serif`
   ctx.textBaseline = 'bottom'
   const drawY = canvas.height - 5
 
@@ -207,7 +230,7 @@ function totalsRowToEscPosImage(label, value, { bold = false, fontSize = 20, mar
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = '#000'
-  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Hanuman, "Noto Sans Khmer", Arial, sans-serif`
+  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Inter, "Noto Sans Khmer", Arial, sans-serif`
   ctx.textBaseline = 'bottom'
 
   const drawY = canvas.height - 5
@@ -237,7 +260,7 @@ function buildHeaderInfoImage(rows, { fontSize = 24, lineHeight = 30 } = {}) {
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = '#000'
-  ctx.font = `${fontSize}px Hanuman, "Noto Sans Khmer", Arial, sans-serif`
+  ctx.font = `${fontSize}px Inter, "Noto Sans Khmer", Arial, sans-serif`
   ctx.textBaseline = 'bottom'
 
   rows.forEach(({ label, value }, i) => {
@@ -268,6 +291,109 @@ function buildTotals(r) {
   return { items, subtotal, discount, tax, serviceCharge, total, cash, change, payLbl }
 }
 
+// Only USD/KHR are wired up anywhere in this app today (tenant currency
+// setting, exchange rate, every print template) — but received_amounts
+// itself is a currency-code => amount MAP (not fixed received_usd/
+// received_khr columns), so a future currency is just a new key here and
+// a new formatter entry, not a schema change. CURRENCY_ORDER controls
+// display order only; an unknown code still prints (raw number + code)
+// rather than silently vanishing.
+const CURRENCY_FORMATTERS = { USD: formatCurrency, KHR: formatKHR }
+const CURRENCY_ORDER = ['USD', 'KHR']
+
+// Single source of truth for the "what the cashier actually handed over"
+// line on every printout — shows only the currencies actually present
+// (never a converted "other currency" figure synthesized from the total,
+// which used to print the total twice, e.g. "$3.20 + 13,100 ៛" for an
+// exact single-currency cash payment).
+export function formatReceivedAmounts(receivedAmounts) {
+  const entries = Object.entries(receivedAmounts || {}).filter(([, amount]) => Number(amount) > 0)
+  if (!entries.length) return formatCurrency(0)
+
+  entries.sort(([a], [b]) => {
+    const ai = CURRENCY_ORDER.indexOf(a)
+    const bi = CURRENCY_ORDER.indexOf(b)
+    return (ai === -1 ? CURRENCY_ORDER.length : ai) - (bi === -1 ? CURRENCY_ORDER.length : bi)
+  })
+
+  return entries
+    .map(([code, amount]) => (CURRENCY_FORMATTERS[code] ?? (v => `${v} ${code}`))(Number(amount)))
+    .join(' + ')
+}
+
+// Shared by every print path (WebUSB bytes, QZ Tray PNG, browser HTML) so
+// the dual-currency Received/Change figures and the Total(other)/Exchange
+// Rate rows can never drift between renderers the way they used to.
+function buildCurrencyFigures(r, authStore, money) {
+  const rate = Number(r.exchange_rate) > 0 ? Number(r.exchange_rate) : Number(authStore.posSettings?.khr_exchange_rate) || 4100
+  const rateDisplay = new Intl.NumberFormat('en-US').format(rate)
+
+  function otherCurrency(amountBase) {
+    if (authStore.currency === 'KHR') return formatCurrency(Number(amountBase || 0) / rate)
+    const rounding = Number(authStore.posSettings?.khr_rounding) || 100
+    const raw = Number(amountBase || 0) * rate
+    return formatKHR(Math.round(raw / rounding) * rounding)
+  }
+
+  const otherCurrencyLabel = authStore.currency === 'KHR' ? 'Total (USD) / សរុប ($)' : 'Total (KHR) / សរុប (៛)'
+
+  // Change is still shown specifically in KHR — physical change for a
+  // USD-base sale is conventionally given in riel since USD coins aren't
+  // practically used for small change.
+  function changeInKhr(changeGiven) {
+    return authStore.currency === 'KHR' ? money(changeGiven) : otherCurrency(changeGiven)
+  }
+
+  return { rate, rateDisplay, otherCurrency, otherCurrencyLabel, changeInKhr }
+}
+
+// Single source of truth for an item's options line on EVERY printout
+// (kitchen ticket, bill, receipt, reprint) — "Label: Value" pairs (e.g.
+// "Size: S", "Sugar: 55%"), joined with a plain ASCII separator. A plain
+// pipe, not a middle-dot — the WebUSB path sends ASCII-only text straight
+// through as raw bytes (no canvas rasterization) whenever a line has no
+// Non-ASCII in it, and a non-ASCII separator byte gets reinterpreted by
+// whatever single-byte code page the printer's firmware uses, printing as
+// a garbled, unrelated glyph instead of a dot/bullet. This is why the
+// WebUSB routing check below was widened from "has Khmer" to "has ANY
+// non-ASCII character" — a Latin-only line with a bullet in it used to
+// slip through as raw bytes too.
+const KITCHEN_OPTION_SEPARATOR = ' | '
+const RECEIPT_OPTION_SEPARATOR = ' • '
+
+// A free-typed custom value (e.g. a sugar-level group) is just a bare
+// number/percentage with no other context — "55" or "55%" alone means
+// nothing on a receipt, so it keeps its group label ("Sugar 55%"). Every
+// other choice (size, named modifier picks) already reads fine as a bare
+// value ("L", "Less Sweet", "Pearl") and showing "Group: value" for those
+// would just be label noise the reference design doesn't have.
+const isCustomNumberValue = c => c.label && /^\d+(\.\d+)?%?$/.test(String(c.value ?? '').trim())
+
+// Single source of truth for an item's options line on EVERY printout
+// (kitchen ticket, bill, receipt, reprint). `money` is optional — pass it
+// to show a price suffix on a priced option (receipt/bill); omit it for
+// the kitchen ticket, which never shows prices.
+//   style: 'kitchen' (default) — "Label: Value" pairs, joined by " | ".
+//   style: 'receipt' — bare values (custom numbers keep their label),
+//     joined by " • ", matching the reference receipt design.
+export function formatItemOptions(item, { style = 'kitchen', money } = {}) {
+  const customizations = item.customizations ?? []
+  if (style === 'receipt') {
+    return customizations
+      .map(c => {
+        const text = isCustomNumberValue(c) ? `${c.label} ${c.value}` : c.value
+        return c.price && money ? `${text} +${money(c.price)}` : text
+      })
+      .join(RECEIPT_OPTION_SEPARATOR)
+  }
+  return customizations
+    .map(c => {
+      const text = c.label ? `${c.label}: ${c.value}` : c.value
+      return c.price && money ? `${text} +${money(c.price)}` : text
+    })
+    .join(KITCHEN_OPTION_SEPARATOR)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Build shared byte array — used by BOTH QZ Tray and WebUSB
 // Khmer text → canvas raster image bytes (works on any printer)
@@ -275,7 +401,7 @@ function buildTotals(r) {
 // ─────────────────────────────────────────────────────────────────────────────
 function buildBytes(r, money) {
   const authStore = useAuthStore()
-  const { items, subtotal, discount, tax, serviceCharge, total, cash, change, payLbl } = buildTotals(r)
+  const { items, subtotal, discount, tax, serviceCharge, total, payLbl } = buildTotals(r)
 
   const bytes = []
   const b = arr => bytes.push(...arr)
@@ -319,17 +445,18 @@ function buildBytes(r, money) {
   b([E, 0x61, 0x00]) // left
   t(line())
   const infoRows = [
-    { label: 'Order #:', value: r.order_number ?? '-' },
-    { label: 'Date:', value: r.printed_at ?? r.date ?? new Date().toLocaleString() }
+    { label: 'Order # / លេខបញ្ជាទិញ:', value: r.order_number ?? '-' }
   ]
+  if (r.branch_name) infoRows.push({ label: 'Branch / សាខា:', value: r.branch_name })
+  infoRows.push({ label: 'Date / កាលបរិច្ឆេទ:', value: r.printed_at ?? r.date ?? new Date().toLocaleString() })
   if (r.cashier && authStore.posSettings?.show_cashier_name) {
-    infoRows.push({ label: 'Cashier:', value: r.cashier })
+    infoRows.push({ label: 'Cashier / អ្នកគិតលុយ:', value: r.cashier })
   }
   if (r.order_type && authStore.posSettings?.show_order_type) {
     infoRows.push({ label: 'Type:', value: ORDER_TYPE_LABEL[r.order_type] ?? r.order_type })
   }
-  if (r.table_number) infoRows.push({ label: 'Table:', value: String(r.table_number) })
-  if (r.customer_name) infoRows.push({ label: 'Customer:', value: r.customer_name })
+  if (r.table_number) infoRows.push({ label: 'Table / តុ:', value: String(r.table_number) })
+  if (r.customer_name) infoRows.push({ label: 'Customer / អតិថិជន:', value: r.customer_name })
   b(buildHeaderInfoImage(infoRows))
   t(line())
 
@@ -340,55 +467,64 @@ function buildBytes(r, money) {
 
   // ── ITEMS ──
   for (const item of items) {
-    const label = (item.name ?? '') + (item.unit ? ` (${item.unit})` : '')
+    const label = item.name ?? ''
     const qtyStr = `${item.qty} x ${money(item.unit_price)}`
     const totalAmt = money(item.total_price ?? item.qty * item.unit_price)
 
     b(tableRowToEscPosImage([label, qtyStr, totalAmt], { fontSize: 24, marginTop: 15 }))
 
-    const optionsLine = (item.customizations ?? [])
-      .map(c => (c.price ? `${c.value} +${money(c.price)}` : c.value))
-      .join(' · ')
-    if (optionsLine) {
-      if (hasKhmer(optionsLine)) img('  ' + optionsLine, { fontSize: 18 })
-      else t('  ' + optionsLine + '\n')
-    }
-    if (item.note) {
-      if (hasKhmer(item.note)) img('  ' + item.note, { fontSize: 18 })
-      else t('  ' + item.note + '\n')
-    }
+    // Always rasterized (never the raw-byte t() path), even for a plain
+    // ASCII single value like "L" — otherwise it prints at the printer's
+    // own uncontrolled default size/indent instead of this fontSize: 18,
+    // which is exactly what made a size-only option look bigger and more
+    // indented than a multi-option line (the only thing that used to
+    // route a Latin-only line through img() was a non-ASCII separator).
+    const optionsLine = formatItemOptions(item, { style: 'receipt', money })
+    if (optionsLine) img('  ' + optionsLine, { fontSize: 18 })
+    if (item.note) img('  ' + `Note: ${item.note}`, { fontSize: 18 })
   }
 
   // ── TOTALS ──
+  const { rateDisplay, otherCurrency, otherCurrencyLabel, changeInKhr } = buildCurrencyFigures(r, authStore, money)
+
   t(line())
   b(totalsRowToEscPosImage('Subtotal / សរុបរង:', money(subtotal)))
 
   if (discount > 0) {
-    b(totalsRowToEscPosImage('Discount / បញ្ចុះ:', '-' + money(discount)))
+    b(totalsRowToEscPosImage('Discount / បញ្ចុះតម្លៃ:', '-' + money(discount)))
   }
   if (tax > 0) {
     b(totalsRowToEscPosImage('Tax / ពន្ធ:', money(tax)))
   }
   if (serviceCharge > 0) {
-    b(totalsRowToEscPosImage('Service / សេវា:', money(serviceCharge)))
+    b(totalsRowToEscPosImage('Service Charge / ថ្លៃសេវា:', money(serviceCharge)))
   }
 
   t(dLine())
-  b(totalsRowToEscPosImage('Total / សរុបទាំងអស់:', money(total), { bold: true, fontSize: 26, marginTop: 12 }))
+  b(totalsRowToEscPosImage('Total / សរុប:', money(total), { bold: true, fontSize: 26, marginTop: 12 }))
+  b(totalsRowToEscPosImage(otherCurrencyLabel + ':', otherCurrency(total)))
+  b(totalsRowToEscPosImage('Exchange Rate / អត្រាប្តូរប្រាក់:', `$1 = ${rateDisplay} ៛`))
   t(dLine())
 
   // ── PAYMENT ── pay-later has nothing to report yet; flag it clearly
   // instead of printing a payment method that was never actually taken.
+  // Labels/branching mirror buildReceiptHtml() exactly — same wording,
+  // same per-method rows, so a receipt reads identically regardless of
+  // which transport actually printed it.
   if (r.payment_method === 'pay_later') {
-    b(totalsRowToEscPosImage('UNPAID / មិនទាន់បង់ប្រាក់', '', { bold: true }))
+    b(totalsRowToEscPosImage('Not Paid Yet / មិនទាន់បង់ប្រាក់', '', { bold: true }))
+  } else if (r.payment_method === 'cash') {
+    b(totalsRowToEscPosImage('Cash / សាច់ប្រាក់:', money(total)))
+    b(totalsRowToEscPosImage('Received / ទទួលបាន:', formatReceivedAmounts(r.received_amounts)))
+    b(totalsRowToEscPosImage('Change / ប្រាក់អាប់:', changeInKhr(r.change_given), { bold: true }))
+  } else if (r.payment_method === 'qr_code' || r.payment_method === 'qr') {
+    b(totalsRowToEscPosImage('Paid by QR / បង់តាម QR:', money(total)))
+    if (r.reference) b(totalsRowToEscPosImage('Ref / លេខយោង:', r.reference))
+  } else if (r.payment_method === 'card') {
+    b(totalsRowToEscPosImage('Card / កាត:', money(total)))
+    if (r.reference) b(totalsRowToEscPosImage('Approval / លេខអនុម័ត:', r.reference))
   } else if (r.payment_method) {
     b(totalsRowToEscPosImage('Payment / បង់:', payLbl))
-    if (cash > 0) {
-      b(totalsRowToEscPosImage('Cash / ទទួល:', money(cash)))
-    }
-    if (change > 0) {
-      b(totalsRowToEscPosImage('Change / អាប:', money(change), { bold: true }))
-    }
   }
 
   // ── LOYALTY ── only present when a customer was attached to the sale.
@@ -400,12 +536,12 @@ function buildBytes(r, money) {
     }
   }
 
-  // ── QUEUE NUMBER (large, just above the footer) ──
+  // ── QUEUE NUMBER (smaller on the receipt than the kitchen ticket's) ──
   if (r.queue_number_display && authStore.posSettings?.show_queue_number) {
     t(line())
     b([E, 0x61, 0x01]) // center
-    img(r.queue_number_display, { bold: true, fontSize: 60, align: 'center' })
-    img('លេខរងចាំ / Ticket No.', { fontSize: 18, align: 'center' })
+    img(r.queue_number_display, { bold: true, fontSize: 42, align: 'center' })
+    img('លេខរងចាំ / Ticket No.', { fontSize: 14, align: 'center' })
   }
 
   // ── FOOTER ──
@@ -433,7 +569,7 @@ function buildBytes(r, money) {
 // buildBytes()/printUsb() (WebUSB) is untouched — it already works.
 // ─────────────────────────────────────────────────────────────────────────────
 function wrapLines(ctx, text, fontSize, bold) {
-  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Hanuman, "Noto Sans Khmer", Arial, sans-serif`
+  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Inter, "Noto Sans Khmer", Arial, sans-serif`
   const words = (text ?? '').split(' ')
   const lines = []
   let cur = ''
@@ -450,7 +586,7 @@ function wrapLines(ctx, text, fontSize, bold) {
   return lines
 }
 
-const FONT_STACK = 'Hanuman, "Noto Sans Khmer", Arial, sans-serif'
+const FONT_STACK = 'Inter, "Noto Sans Khmer", Arial, sans-serif'
 
 // Builds one tall canvas top-to-bottom in two passes: first collect "ops"
 // (each knows its own height + how to draw itself), then lay them out once
@@ -459,7 +595,7 @@ const FONT_STACK = 'Hanuman, "Noto Sans Khmer", Arial, sans-serif'
 // identically (no more hasKhmer() branching needed for this path).
 function buildReceiptPng(r, money) {
   const authStore = useAuthStore()
-  const { items, subtotal, discount, tax, serviceCharge, total, cash, change, payLbl } = buildTotals(r)
+  const { items, subtotal, discount, tax, serviceCharge, total, payLbl } = buildTotals(r)
   const measure = document.createElement('canvas').getContext('2d')
   const ops = []
 
@@ -547,47 +683,60 @@ function buildReceiptPng(r, money) {
   if (r.branch_address) addCentered(r.branch_address, { fontSize: 18 })
   if (r.branch_phone) addLeft('Tel: ' + r.branch_phone)
   addDivider()
-  addRow('Order #:', r.order_number ?? '-')
-  addRow('Date:', r.printed_at ?? r.date ?? new Date().toLocaleString())
-  if (r.cashier && authStore.posSettings?.show_cashier_name) addRow('Cashier:', r.cashier)
+  addRow('Order # / លេខបញ្ជាទិញ:', r.order_number ?? '-')
+  if (r.branch_name) addRow('Branch / សាខា:', r.branch_name)
+  addRow('Date / កាលបរិច្ឆេទ:', r.printed_at ?? r.date ?? new Date().toLocaleString())
+  if (r.cashier && authStore.posSettings?.show_cashier_name) addRow('Cashier / អ្នកគិតលុយ:', r.cashier)
   if (r.order_type && authStore.posSettings?.show_order_type) addRow('Type:', ORDER_TYPE_LABEL[r.order_type] ?? r.order_type)
-  if (r.table_number) addRow('Table:', String(r.table_number))
-  if (r.customer_name) addRow('Customer:', r.customer_name)
+  if (r.table_number) addRow('Table / តុ:', String(r.table_number))
+  if (r.customer_name) addRow('Customer / អតិថិជន:', r.customer_name)
   addDivider()
 
   // ── ITEMS ──
   addTableRow(['Name/ឈ្មោះ', 'Qty/ចំនួន', 'Total/សរុប'], { bold: true, fontSize: 18 })
   addDivider()
   for (const item of items) {
-    const label = (item.name ?? '') + (item.unit ? ` (${item.unit})` : '')
+    const label = item.name ?? ''
     const qtyStr = `${item.qty} x ${money(item.unit_price)}`
     const totalAmt = money(item.total_price ?? item.qty * item.unit_price)
     addTableRow([label, qtyStr, totalAmt], { fontSize: 24, marginTop: 15 })
 
-    const optionsLine = (item.customizations ?? [])
-      .map(c => (c.price ? `${c.value} +${money(c.price)}` : c.value))
-      .join(' · ')
+    const optionsLine = formatItemOptions(item, { style: 'receipt', money })
     if (optionsLine) addLeft('  ' + optionsLine, { fontSize: 18 })
-    if (item.note) addLeft('  ' + item.note, { fontSize: 18 })
+    if (item.note) addLeft('  ' + `Note: ${item.note}`, { fontSize: 18 })
   }
 
   // ── TOTALS ──
+  const { rateDisplay, otherCurrency, otherCurrencyLabel, changeInKhr } = buildCurrencyFigures(r, authStore, money)
+
   addDivider()
   addRow('Subtotal / សរុបរង:', money(subtotal))
-  if (discount > 0) addRow('Discount / បញ្ចុះ:', '-' + money(discount))
+  if (discount > 0) addRow('Discount / បញ្ចុះតម្លៃ:', '-' + money(discount))
   if (tax > 0) addRow('Tax / ពន្ធ:', money(tax))
-  if (serviceCharge > 0) addRow('Service / សេវា:', money(serviceCharge))
+  if (serviceCharge > 0) addRow('Service Charge / ថ្លៃសេវា:', money(serviceCharge))
   addDivider(true)
-  addRow('Total / សរុបទាំងអស់:', money(total), { bold: true, fontSize: 26, marginTop: 12 })
+  addRow('Total / សរុប:', money(total), { bold: true, fontSize: 26, marginTop: 12 })
+  addRow(otherCurrencyLabel + ':', otherCurrency(total))
+  addRow('Exchange Rate / អត្រាប្តូរប្រាក់:', `$1 = ${rateDisplay} ៛`)
   addDivider(true)
 
-  // ── PAYMENT ──
+  // ── PAYMENT ── mirrors buildReceiptHtml()/buildBytes() exactly — same
+  // wording, same per-method rows, so a receipt reads identically
+  // regardless of which transport actually printed it.
   if (r.payment_method === 'pay_later') {
-    addRow('UNPAID / មិនទាន់បង់ប្រាក់', '', { bold: true })
+    addRow('Not Paid Yet / មិនទាន់បង់ប្រាក់', '', { bold: true })
+  } else if (r.payment_method === 'cash') {
+    addRow('Cash / សាច់ប្រាក់:', money(total))
+    addRow('Received / ទទួលបាន:', formatReceivedAmounts(r.received_amounts))
+    addRow('Change / ប្រាក់អាប់:', changeInKhr(r.change_given), { bold: true })
+  } else if (r.payment_method === 'qr_code' || r.payment_method === 'qr') {
+    addRow('Paid by QR / បង់តាម QR:', money(total))
+    if (r.reference) addRow('Ref / លេខយោង:', r.reference)
+  } else if (r.payment_method === 'card') {
+    addRow('Card / កាត:', money(total))
+    if (r.reference) addRow('Approval / លេខអនុម័ត:', r.reference)
   } else if (r.payment_method) {
     addRow('Payment / បង់:', payLbl)
-    if (cash > 0) addRow('Cash / ទទួល:', money(cash))
-    if (change > 0) addRow('Change / អាប:', money(change), { bold: true })
   }
 
   // ── LOYALTY ──
@@ -597,11 +746,11 @@ function buildReceiptPng(r, money) {
     if (r.loyalty_new_balance != null) addRow('New balance / សមតុល្យថ្មី:', String(r.loyalty_new_balance))
   }
 
-  // ── QUEUE NUMBER (large, just above the footer) ──
+  // ── QUEUE NUMBER (smaller on the receipt than the kitchen ticket's) ──
   if (r.queue_number_display && authStore.posSettings?.show_queue_number) {
     addDivider()
-    addCentered(r.queue_number_display, { bold: true, fontSize: 60 })
-    addCentered('លេខរងចាំ / Ticket No.', { fontSize: 18 })
+    addCentered(r.queue_number_display, { bold: true, fontSize: 42 })
+    addCentered('លេខរងចាំ / Ticket No.', { fontSize: 14 })
   }
 
   // ── FOOTER ──
@@ -688,7 +837,7 @@ function rowHtml(label, value, cls = '') {
   return `<div class="row ${cls}"><span class="label">${escapeHtml(label)}</span><span class="value">${escapeHtml(value)}</span></div>`
 }
 
-// width 70mm with asymmetric padding (0 3mm 0 2mm) — the printable area
+// width 72mm with asymmetric padding (0 3mm 0 2mm) — the printable area
 // measured slightly narrower on the right than the left on the target
 // printer, so the extra 1mm on the right keeps the price column from
 // clipping without shifting the left edge.
@@ -697,10 +846,10 @@ const PRINT_IFRAME_STYLE = `
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    width: 70mm;
+    width: 72mm;
     max-width: 100%;
     padding: 0 3mm 0 2mm;
-    font-family: 'Hanuman', 'Noto Sans Khmer', Arial, sans-serif;
+    font-family: 'Inter', 'Noto Sans Khmer', Arial, sans-serif;
     font-size: 12px;
     font-weight: 500;
     color: #000;
@@ -712,13 +861,27 @@ const PRINT_IFRAME_STYLE = `
   .subtitle { font-size: 11px; font-weight: 700; }
   hr { border: none; border-top: 1px dashed #000; margin: 6px 0; width: 100%; }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; width: 100%; max-width: 100%; margin-bottom: 3px; }
-  .row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .row .value { white-space: nowrap; flex-shrink: 0; font-weight: 600; }
-  .row.total .label, .row.total .value { font-weight: 700; font-size: 14px; }
+  .row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
+  .row .value { white-space: nowrap; flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row.total .label, .row.total .value { font-weight: 700; font-size: 16px; }
   .item { width: 100%; max-width: 100%; margin-bottom: 6px; }
   .item-note { font-size: 10px; margin-top: 1px; }
-  .queue-number { font-size: 36px; font-weight: 800; line-height: 1.1; margin-top: 4px; }
+  .queue-number { font-size: 40px; font-weight: 700; line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .queue-label { font-size: 11px; font-weight: 600; margin-bottom: 4px; }
+
+  /* Receipt/bill item row only (kitchen ticket keeps .item/.item-note
+     above, untouched) — 3-column grid so the name can wrap onto a second
+     line (holding the options underneath it) without ever pushing under
+     the price/qty columns, which stay fixed-width via "auto". */
+  .item-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; width: 100%; max-width: 100%; margin-bottom: 6px; align-items: start; }
+  .item-name { min-width: 0; font-weight: 600; }
+  .item-price, .item-qty { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .receipt-item-note { font-size: 11px; font-weight: 500; color: #000; margin-top: 1px; padding-left: 12px; white-space: normal; }
+
+  /* Receipt/bill queue number — smaller than the kitchen ticket's; the
+     ticket keeps .queue-number/.queue-label above, unchanged. */
+  .receipt-queue-number { font-size: 28px; font-weight: 600; color: #000; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .receipt-queue-label { font-size: 11px; font-weight: 500; color: #000; }
 `
 
 // Mirrors PosReceiptContent.vue's template 1:1 (same i18n keys, same
@@ -731,14 +894,7 @@ function buildReceiptHtml(r, mode) {
   const money = v => (authStore.currency === 'KHR' ? formatKHR(v) : formatCurrency(v))
   const t = (key, params) => i18n.global.t(key, params)
 
-  const rate = Number(r.exchange_rate) > 0 ? Number(r.exchange_rate) : Number(authStore.posSettings?.khr_exchange_rate) || 4100
-  const rateDisplay = new Intl.NumberFormat('en-US').format(rate)
-  function otherCurrency(amountBase) {
-    if (authStore.currency === 'KHR') return formatCurrency(Number(amountBase || 0) / rate)
-    const rounding = Number(authStore.posSettings?.khr_rounding) || 100
-    const raw = Number(amountBase || 0) * rate
-    return formatKHR(Math.round(raw / rounding) * rounding)
-  }
+  const { rateDisplay, otherCurrency, otherCurrencyLabel, changeInKhr } = buildCurrencyFigures(r, authStore, money)
 
   let body = '<div class="center">'
   if (r.branch_name) body += `<div class="name">${escapeHtml(r.branch_name)}</div>`
@@ -753,45 +909,47 @@ function buildReceiptHtml(r, mode) {
   }
 
   body += '<hr>'
-  body += rowHtml(t('pos.receipt.order_number'), r.order_number ?? '-')
+  body += rowHtml('Order # / លេខបញ្ជាទិញ', r.order_number ?? '-')
+  if (r.branch_name) body += rowHtml('Branch / សាខា', r.branch_name)
   if (r.order_type && authStore.posSettings?.show_order_type) {
     body += rowHtml(t('pos.receipt.order_type'), t(`pos.cart.order_type.${r.order_type}`))
   }
-  if (r.table_number) body += rowHtml(t('pos.receipt.table'), r.table_number)
-  if (r.customer_name) body += rowHtml(t('pos.receipt.customer'), r.customer_name)
+  if (r.table_number) body += rowHtml('Table / តុ', r.table_number)
+  if (r.customer_name) body += rowHtml('Customer / អតិថិជន', r.customer_name)
   if (r.cashier && authStore.posSettings?.show_cashier_name) {
-    body += rowHtml(t('pos.receipt.cashier'), r.cashier)
+    body += rowHtml('Cashier / អ្នកគិតលុយ', r.cashier)
   }
-  body += rowHtml(t('pos.receipt.date'), r.date)
+  body += rowHtml('Date / កាលបរិច្ឆេទ', r.date)
   body += '<hr>'
 
   for (const item of r.items ?? []) {
-    body += '<div class="item">'
-    body += rowHtml(`${item.qty} × ${item.name}`, money(item.total_price))
-    if (item.note) body += `<div class="item-note muted">${escapeHtml(item.note)}</div>`
-    for (const c of item.customizations ?? []) {
-      const text = c.label ? `${c.label}: ${c.value}` : c.value
-      const withPrice = c.price ? `${text} +${money(c.price)}` : text
-      body += `<div class="item-note muted">${escapeHtml(withPrice)}</div>`
-    }
+    const optionsLine = formatItemOptions(item, { style: 'receipt', money })
+    body += '<div class="item-grid">'
+    body += `<div class="item-name">${escapeHtml(item.name)}`
+    if (optionsLine) body += `<div class="receipt-item-note">${escapeHtml(optionsLine)}</div>`
+    if (item.note) body += `<div class="receipt-item-note">${escapeHtml(`Note: ${item.note}`)}</div>`
+    body += '</div>'
+    body += `<div class="item-price">${escapeHtml(money(item.total_price))}</div>`
+    body += `<div class="item-qty">${escapeHtml(String(item.qty))}</div>`
     body += '</div>'
   }
 
   body += '<hr>'
-  body += rowHtml(t('pos.receipt.subtotal'), money(r.subtotal))
-  if (r.discount) body += rowHtml(t('pos.receipt.discount'), `-${money(r.discount)}`)
-  if (r.tax) body += rowHtml(t('pos.receipt.tax'), money(r.tax))
-  if (r.service_charge) body += rowHtml(t('pos.receipt.service_charge'), money(r.service_charge))
-  body += rowHtml(t('pos.receipt.total'), money(r.total), 'total')
-  body += rowHtml('', `${otherCurrency(r.total)} · Rate: 1 USD = ${rateDisplay} ៛`, 'muted')
+  body += rowHtml('Subtotal / សរុបរង', money(r.subtotal))
+  if (r.discount) body += rowHtml('Discount / បញ្ចុះតម្លៃ', `-${money(r.discount)}`)
+  if (r.tax) body += rowHtml('Tax / ពន្ធ', money(r.tax))
+  if (r.service_charge) body += rowHtml('Service Charge / ថ្លៃសេវា', money(r.service_charge))
+  body += rowHtml('Total / សរុប', money(r.total), 'total')
+  body += rowHtml(otherCurrencyLabel, otherCurrency(r.total), 'muted')
+  body += rowHtml('Exchange Rate / អត្រាប្តូរប្រាក់', `$1 = ${rateDisplay} ៛`, 'muted')
 
   if (r.payment_method === 'pay_later') {
-    body += `<hr><div class="muted">${escapeHtml(t('pos.receipt.unpaid'))}</div>`
+    body += `<hr><div class="muted">${escapeHtml('Not Paid Yet / មិនទាន់បង់ប្រាក់')}</div>`
   } else if (r.payment_method === 'cash') {
     body += '<hr>'
     body += rowHtml('Cash / សាច់ប្រាក់', money(r.total))
-    body += rowHtml(t('pos.receipt.cash_tendered'), money(r.cash_tendered))
-    body += rowHtml(t('pos.receipt.change_given'), money(r.change_given))
+    body += rowHtml('Received / ទទួលបាន', formatReceivedAmounts(r.received_amounts))
+    body += rowHtml('Change / ប្រាក់អាប់', changeInKhr(r.change_given))
   } else if (r.payment_method === 'qr_code' || r.payment_method === 'qr') {
     body += '<hr>'
     body += rowHtml('Paid by QR / បង់តាម QR', money(r.total))
@@ -813,11 +971,11 @@ function buildReceiptHtml(r, mode) {
 
   if (r.queue_number_display && authStore.posSettings?.show_queue_number) {
     body += '<hr>'
-    body += `<div class="center"><div class="queue-number">${escapeHtml(r.queue_number_display)}</div><div class="queue-label">លេខរងចាំ / Ticket No.</div></div>`
+    body += `<div class="center"><div class="receipt-queue-number">${escapeHtml(r.queue_number_display)}</div><div class="receipt-queue-label">លេខរងចាំ / Ticket No.</div></div>`
   }
 
   return `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanuman:wght@100..900&family=Noto+Sans+Khmer:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap">
 <style>${PRINT_IFRAME_STYLE}</style>
 </head><body>${body}</body></html>`
 }
@@ -916,9 +1074,7 @@ function buildTicketBytes(tk) {
 
   for (const item of tk.items ?? []) {
     img(`${item.quantity} x ${item.name}`, { bold: true, fontSize: 26 })
-    const custLine = (item.customizations ?? [])
-      .map(c => (c.label ? `${c.label}: ${c.value}` : c.value))
-      .join(' · ')
+    const custLine = formatItemOptions(item)
     if (custLine) img('  ' + custLine, { fontSize: 18 })
     if (item.note) img('  Note: ' + item.note, { fontSize: 18 })
     t(line())
@@ -1009,9 +1165,7 @@ function buildTicketPng(tk) {
 
   for (const item of tk.items ?? []) {
     addLeft(`${item.quantity} x ${item.name}`, { bold: true, fontSize: 26 })
-    const custLine = (item.customizations ?? [])
-      .map(c => (c.label ? `${c.label}: ${c.value}` : c.value))
-      .join(' · ')
+    const custLine = formatItemOptions(item)
     if (custLine) addLeft('  ' + custLine, { fontSize: 18 })
     if (item.note) addLeft('  Note: ' + item.note, { fontSize: 18 })
     addDivider()
@@ -1053,10 +1207,8 @@ function buildTicketHtml(tk) {
   for (const item of tk.items ?? []) {
     body += '<div class="item">'
     body += `<div class="name">${item.quantity} × ${escapeHtml(item.name)}</div>`
-    for (const c of item.customizations ?? []) {
-      const text = c.label ? `${c.label}: ${c.value}` : c.value
-      body += `<div class="item-note muted">${escapeHtml(text)}</div>`
-    }
+    const custLine = formatItemOptions(item)
+    if (custLine) body += `<div class="item-note muted">${escapeHtml(custLine)}</div>`
     if (item.note) body += `<div class="item-note muted">Note: ${escapeHtml(item.note)}</div>`
     body += '</div>'
   }
@@ -1066,7 +1218,7 @@ function buildTicketHtml(tk) {
   }
 
   return `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanuman:wght@100..900&family=Noto+Sans+Khmer:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap">
 <style>${PRINT_IFRAME_STYLE}</style>
 </head><body>${body}</body></html>`
 }
@@ -1166,6 +1318,7 @@ export function useReceipt() {
         return false
       }
     }
+    await ensureFontsLoaded()
     const bytes = buildBytes(receipt, money)
     const CHUNK = 64
     try {
@@ -1196,6 +1349,7 @@ export function useReceipt() {
     if (!qz.websocket.isActive()) await qz.websocket.connect()
     const printer = await qz.printers.find(printerName)
     const config = qz.configs.create(printer)
+    await ensureFontsLoaded()
     const png = buildReceiptPng(receipt, money)
     await qz.print(config, [
       { type: 'raw', format: 'command', data: '\x1B\x40' }, // ESC @ — reset
@@ -1220,6 +1374,7 @@ export function useReceipt() {
         return false
       }
     }
+    await ensureFontsLoaded()
     const bytes = buildTicketBytes(ticket)
     const CHUNK = 64
     try {
@@ -1247,6 +1402,7 @@ export function useReceipt() {
     if (!qz.websocket.isActive()) await qz.websocket.connect()
     const printer = await qz.printers.find(printerName)
     const config = qz.configs.create(printer)
+    await ensureFontsLoaded()
     const png = buildTicketPng(ticket)
     await qz.print(config, [
       { type: 'raw', format: 'command', data: '\x1B\x40' },

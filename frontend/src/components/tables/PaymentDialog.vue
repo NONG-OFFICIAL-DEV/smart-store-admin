@@ -149,10 +149,39 @@
         </v-chip>
       </div>
 
+      <!-- Off by default — the common case is one currency. Reveals a
+           second field for whichever currency ISN'T the tenant's base
+           (e.g. base USD -> second field is KHR), since Cambodia POS cash
+           is routinely a USD+riel mix. -->
+      <v-checkbox
+        v-model="splitPayment"
+        :label="t('tables.payment.split_payment')"
+        density="compact"
+        hide-details
+        class="mb-2"
+        @update:model-value="val => { if (!val) otherReceived = null }"
+      />
+      <v-text-field
+        v-if="splitPayment"
+        v-model.number="otherReceived"
+        type="number"
+        min="0"
+        :step="otherCurrency === 'KHR' ? 100 : 0.01"
+        inputmode="decimal"
+        :label="t('tables.payment.received_label', { symbol: otherCurrencySymbol })"
+        variant="outlined"
+        density="compact"
+        rounded="lg"
+        class="mb-3"
+        hide-details
+        @focus="keepVisible($event.target)"
+        @keydown.enter="$event.target.blur()"
+      />
+
       <v-card flat rounded="lg" class="pa-3 mb-2 payment-summary-card">
         <div class="d-flex justify-space-between text-body-medium mb-2">
           <span class="text-medium-emphasis">{{ t('tables.payment.received') }}</span>
-          <span class="font-weight-medium">{{ formatBase(received ?? 0) }}</span>
+          <span class="font-weight-medium">{{ receivedLineDisplay }}</span>
         </div>
         <v-divider class="mb-2" />
         <div class="d-flex justify-space-between align-center">
@@ -229,7 +258,7 @@
   import { useDate } from '@/composables/useDate'
   import { useTouchDevice } from '@/composables/useTouchDevice.js'
   import { useKeyboardSafeArea } from '@/composables/useKeyboardSafeArea.js'
-  import { useReceipt, printReceiptBrowser } from '@/utils/printReceipt'
+  import { useReceipt, printReceiptBrowser, formatReceivedAmounts } from '@/utils/printReceipt'
   import { paySessionApi } from '@/api/tableService'
   import NumPad from '@/components/shared/NumPad.vue'
   import LoyaltyRedeemDialog from '@/components/pos/LoyaltyRedeemDialog.vue'
@@ -286,6 +315,31 @@
   const numpadOpen = ref(false)
   const redeemDialogOpen = ref(false)
   const redemption = ref(null)
+  const splitPayment = ref(false)
+  const otherReceived = ref(null)
+
+  // Whichever currency ISN'T the tenant's base — the secondary field shown
+  // when "Split payment" is on. Same rate convention as printReceipt.js:
+  // khr_exchange_rate is always "KHR per 1 USD".
+  const otherCurrency = computed(() => (currency.value === 'KHR' ? 'USD' : 'KHR'))
+  const otherCurrencySymbol = computed(() => (otherCurrency.value === 'KHR' ? '៛' : '$'))
+  const exchangeRate = computed(() => Number(authStore.posSettings?.khr_exchange_rate) || 4100)
+
+  const otherReceivedInBase = computed(() => {
+    if (!splitPayment.value) return 0
+    const v = Number(otherReceived.value ?? 0)
+    return currency.value === 'KHR' ? v * exchangeRate.value : v / exchangeRate.value
+  })
+
+  // Shown in the summary card as the real currency split (never a
+  // converted "other currency" figure) — same formatter the printed
+  // receipt uses, so the dialog and the paper never disagree.
+  const receivedLineDisplay = computed(() =>
+    formatReceivedAmounts({
+      [currency.value]: Number(received.value ?? 0),
+      [otherCurrency.value]: splitPayment.value ? Number(otherReceived.value ?? 0) : 0
+    })
+  )
 
   // Whichever unpaid order carries the attached customer — same customer
   // for the whole session in practice (attached once at order creation),
@@ -316,6 +370,8 @@
       reference.value = ''
       paidReceiptData.value = null
       redemption.value = null
+      splitPayment.value = false
+      otherReceived.value = null
     }
   )
 
@@ -374,10 +430,10 @@
     }
   }
 
-  const diff = computed(() => Number(received.value ?? 0) - payableTotal.value)
+  const diff = computed(() => Number(received.value ?? 0) + otherReceivedInBase.value - payableTotal.value)
 
   const canConfirm = computed(() => {
-    if (method.value === 'cash') return Number(received.value ?? 0) >= payableTotal.value
+    if (method.value === 'cash') return diff.value >= 0
     return true
   })
 
@@ -394,6 +450,25 @@
     orders.length > 1
       ? t('tables.bill.order_count', { count: orders.length })
       : '#' + shortOrderNumber(orders[0] ?? {})
+
+  // {value, price} array the printed receipt's options-line renderer
+  // expects (buildReceiptHtml()/PosReceiptContent.vue) — this was
+  // previously omitted entirely, so customizations never showed up on the
+  // paid Table receipt even though the backend already returns them.
+  function itemCustomizations(item) {
+    const list = []
+    // "Size" label matches the POS-checkout path's convention exactly
+    // (CoffeePOSorderController unshifts the same {label: 'Size', value}
+    // pair onto its own customizations snapshot). Modifier picks have no
+    // label here — TableSessionService::summarize() only persists the
+    // option's own name, never the group it came from (e.g. "Topping"),
+    // so "Pearl" prints bare rather than mislabeled.
+    if (item.variant_name) list.push({ label: 'Size', value: item.variant_name })
+    for (const m of item.modifiers ?? []) {
+      list.push({ value: m.name, price: m.price })
+    }
+    return list
+  }
 
   function buildSessionReceiptData(receipt) {
     return {
@@ -412,7 +487,9 @@
         name: i.product_name,
         qty: i.quantity,
         unit_price: i.unit_price,
-        total_price: i.total_price
+        total_price: i.total_price,
+        note: i.notes,
+        customizations: itemCustomizations(i)
       })),
       subtotal: receipt.subtotal,
       // Folds the reward's bill-time discount into the same single
@@ -425,6 +502,7 @@
       payment_method: receipt.payment?.method,
       cash_tendered: receipt.payment?.cash_tendered,
       change_given: receipt.payment?.change_given,
+      received_amounts: receipt.payment?.received_amounts,
       exchange_rate: receipt.payment?.exchange_rate,
       reference: receipt.payment?.reference
     }
@@ -458,9 +536,12 @@
     saving.value = true
     let receipt
     try {
+      const receivedUsd = currency.value === 'USD' ? Number(received.value ?? 0) : splitPayment.value ? Number(otherReceived.value ?? 0) : 0
+      const receivedKhr = currency.value === 'KHR' ? Number(received.value ?? 0) : splitPayment.value ? Number(otherReceived.value ?? 0) : 0
       const res = await paySessionApi(sessionId, {
         payment_method: method.value,
-        cash_tendered: method.value === 'cash' ? Number(received.value ?? 0) : undefined,
+        received_usd: method.value === 'cash' ? receivedUsd : undefined,
+        received_khr: method.value === 'cash' ? receivedKhr : undefined,
         reference: method.value !== 'cash' ? (reference.value || undefined) : undefined,
         redemption_code: redemption.value?.code ?? undefined
       })

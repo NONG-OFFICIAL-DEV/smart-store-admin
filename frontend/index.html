@@ -12,8 +12,12 @@
     <!-- Space Grotesk/Manrope/JetBrains Mono: customer display only
          (src/views/pos/CustomerDisplayPage.vue + src/components/customer-display/*).
          Noto Sans Khmer: Khmer-glyph fallback for the whole admin UI (see
-         App.vue/style.css font stacks) as well as the customer display. -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap">
+         App.vue/style.css font stacks) as well as the customer display.
+         Inter: receipt/kitchen-ticket printing (src/utils/printReceipt.js) —
+         the canvas-rasterized WebUSB/QZ Tray print paths draw directly onto
+         this page's own canvas, so the font has to be requested here, not
+         just inside the separate browser-print iframe. -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
     <title>Nexstack</title>
   </head>
   <body>

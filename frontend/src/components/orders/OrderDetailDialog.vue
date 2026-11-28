@@ -373,6 +373,7 @@
       payment_method: receipt.payment?.method,
       cash_tendered: receipt.payment?.cash_tendered,
       change_given: receipt.payment?.change_given,
+      received_amounts: receipt.payment?.received_amounts,
       // The rate actually used for this payment — PosReceiptContent prints
       // the KHR total converted at this rate, not today's live setting, so
       // the receipt stays correct even if the rate changes afterward.
@@ -504,6 +505,7 @@
       payment_method: isCombined.value ? null : o.payment?.method,
       cash_tendered: isCombined.value ? null : o.payment?.cash_tendered,
       change_given: isCombined.value ? null : o.payment?.change_given,
+      received_amounts: isCombined.value ? null : o.payment?.received_amounts,
       // Unpaid (Print Bill) has no rate recorded yet — PosReceiptContent
       // falls back to today's live setting in that case.
       exchange_rate: isCombined.value ? null : o.payment?.exchange_rate

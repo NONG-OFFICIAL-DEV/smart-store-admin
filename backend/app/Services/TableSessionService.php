@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Table;
 use App\Models\TableSession;
 use App\Models\User;
+use App\Traits\ResolvesCashReceived;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,8 @@ use Illuminate\Support\Facades\DB;
 // ─────────────────────────────────────────────────────────────────────────────
 class TableSessionService
 {
+    use ResolvesCashReceived;
+
     public function __construct(private LoyaltyRedemptionService $redemptions)
     {
     }
@@ -149,11 +152,17 @@ class TableSessionService
                     'product_id'   => $item->product_id,
                     'variant_id'   => $item->variant_id,
                     'product_name' => $item->product_name,
+                    'variant_name' => $item->variant_name,
                     'unit_price'   => (float) $item->unit_price,
                     'quantity'     => 0,
                     'total_price'  => 0,
+                    // Same concatenation as OrderController::formatOrder() —
+                    // a custom free-text group (e.g. "Sugar Level") has no
+                    // value of its own without appending custom_value, so a
+                    // bare option_name alone would print "Sugar Level" with
+                    // no "55%"/"80%" shown at all.
                     'modifiers'    => $item->modifiers->map(fn($m) => [
-                        'name'  => $m->option_name,
+                        'name'  => $m->custom_value ? "{$m->option_name} {$m->custom_value}" : $m->option_name,
                         'price' => (float) $m->price_adjustment,
                     ])->values(),
                 ];
@@ -229,24 +238,25 @@ class TableSessionService
             }
 
             $payableTotal = max(0, $total - $discountAmount);
-            $cashTendered = (float) ($paymentData['cash_tendered'] ?? $payableTotal);
+            $baseCurrency = $session->branch->tenant->currency ?? 'USD';
+            // Stamped onto every payment row so a receipt reprinted after
+            // the tenant changes their rate still shows the rate that was
+            // actually in effect when this payment was taken.
+            $exchangeRate = (float) ($session->branch->tenant->pos_settings['khr_exchange_rate']
+                ?? \App\Models\Tenant::DEFAULT_POS_SETTINGS['khr_exchange_rate']);
+            [$receivedAmounts, $cashTendered] = $this->resolveCashReceivedFromArray($paymentData, $exchangeRate, $baseCurrency, $payableTotal);
 
             if ($paymentData['payment_method'] === 'cash' && $cashTendered < $payableTotal) {
                 throw new PaySessionException('Cash tendered is less than the session total.');
             }
 
-            $changeGiven = $paymentData['payment_method'] === 'cash' ? max(0, $cashTendered - $payableTotal) : null;
+            $changeGiven = $paymentData['payment_method'] === 'cash' ? max(0, round($cashTendered - $payableTotal, 2)) : null;
             $requestedMethod = $paymentData['payment_method'];
             // Same request vocabulary as OrderController::settlePayment()
             // (cash/card/qr/transfer) mapped onto payments.payment_method's
             // actual DB enum (cash/card/qr_code/online/...).
             $paymentMethod = ['cash' => 'cash', 'card' => 'card', 'qr' => 'qr_code', 'transfer' => 'online'][$requestedMethod] ?? 'cash';
             $branchId = $session->branch_id;
-            // Stamped onto every payment row so a receipt reprinted after
-            // the tenant changes their rate still shows the rate that was
-            // actually in effect when this payment was taken.
-            $exchangeRate = (float) ($session->branch->tenant->pos_settings['khr_exchange_rate']
-                ?? \App\Models\Tenant::DEFAULT_POS_SETTINGS['khr_exchange_rate']);
             // Staff-entered bank/QR transaction reference or card approval
             // code — optional, never required. No dedicated column exists
             // for this, so it's stored in the nearest fit, same as a
@@ -266,7 +276,7 @@ class TableSessionService
                 $remainingDiscount -= $take;
             }
 
-            $orders->each(function (Order $order, int $index) use ($session, $requestedMethod, $paymentMethod, $changeGiven, $branchId, $staffId, $orders, $exchangeRate, $reference, $paymentAmounts) {
+            $orders->each(function (Order $order, int $index) use ($session, $requestedMethod, $paymentMethod, $changeGiven, $branchId, $staffId, $orders, $exchangeRate, $reference, $paymentAmounts, $receivedAmounts) {
                 Payment::create([
                     'order_id'         => $order->id,
                     'table_session_id' => $session->id,
@@ -278,8 +288,9 @@ class TableSessionService
                     // change for the whole bill — recorded once, on the
                     // last order processed, rather than split/duplicated
                     // across every row in the session. Same reasoning for
-                    // the reference — one reference for the whole checkout.
+                    // the reference and the received-cash split.
                     'change_given'     => $index === $orders->count() - 1 ? $changeGiven : null,
+                    'received_amounts' => $index === $orders->count() - 1 && $requestedMethod === 'cash' ? $receivedAmounts : null,
                     'gateway_transaction_id' => $index === $orders->count() - 1 ? $reference : null,
                     'currency'         => $order->branch->tenant->currency ?? 'USD',
                     'exchange_rate'    => $exchangeRate,
@@ -331,6 +342,7 @@ class TableSessionService
                     'method'          => $paymentMethod,
                     'cash_tendered'   => $cashTendered,
                     'change_given'    => (float) ($changeGiven ?? 0),
+                    'received_amounts' => $requestedMethod === 'cash' ? $receivedAmounts : null,
                     'exchange_rate'   => $exchangeRate,
                     'reference'       => $reference,
                     'discount_amount' => $discountAmount,

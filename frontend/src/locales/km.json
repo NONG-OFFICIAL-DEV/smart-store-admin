@@ -3669,6 +3669,7 @@
       "title": "ការទូទាត់",
       "subtitle": "តុ {number} · {orders} ការបញ្ជាទិញ",
       "received_label": "ទទួលបាន ({symbol})",
+      "split_payment": "បង់ចម្រុះ (USD + KHR)",
       "quick_exact": "ត្រឹមត្រូវ",
       "quick_clear": "សម្អាត",
       "received": "ទទួលបាន",

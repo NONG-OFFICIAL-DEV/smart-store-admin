@@ -86,10 +86,39 @@
         </v-chip>
       </div>
 
+      <!-- Off by default — the common case is one currency. Reveals a
+           second field for whichever currency ISN'T the tenant's base
+           (e.g. base USD -> second field is KHR), since Cambodia POS cash
+           is routinely a USD+riel mix. -->
+      <v-checkbox
+        v-model="splitPayment"
+        :label="$t('tables.payment.split_payment')"
+        density="compact"
+        hide-details
+        class="mb-2"
+        @update:model-value="val => { if (!val) otherReceived = null }"
+      />
+      <v-text-field
+        v-if="splitPayment"
+        v-model.number="otherReceived"
+        type="number"
+        min="0"
+        :step="otherCurrency === 'KHR' ? 100 : 0.01"
+        inputmode="decimal"
+        :label="$t('tables.payment.received_label', { symbol: otherCurrencySymbol })"
+        variant="outlined"
+        density="compact"
+        rounded="lg"
+        class="mb-3"
+        hide-details
+        @focus="keepVisible($event.target)"
+        @keydown.enter="$event.target.blur()"
+      />
+
       <v-card flat rounded="lg" class="pa-3 mb-2 pos-checkout-dialog__summary">
         <div class="d-flex justify-space-between text-body-medium mb-2">
           <span class="text-medium-emphasis">{{ $t('tables.payment.received') }}</span>
-          <span class="font-weight-medium">{{ formatMoney(received ?? 0) }}</span>
+          <span class="font-weight-medium">{{ receivedLineDisplay }}</span>
         </div>
         <v-divider class="mb-2" />
         <div class="d-flex justify-space-between align-center">
@@ -144,12 +173,15 @@
   import { useCurrency } from '@/composables/useCurrency_v2.js'
   import { useTouchDevice } from '@/composables/useTouchDevice.js'
   import { useKeyboardSafeArea } from '@/composables/useKeyboardSafeArea.js'
+  import { useAuthStore } from '@/stores/authStore'
+  import { formatReceivedAmounts } from '@/utils/printReceipt.js'
   import NumPad from '@/components/shared/NumPad.vue'
 
   const { t } = useI18n()
   const { format: formatMoney, currency, currencySymbol } = useCurrency()
   const { isTouch } = useTouchDevice()
   const { keepVisible } = useKeyboardSafeArea()
+  const authStore = useAuthStore()
 
   const props = defineProps({
     modelValue: { type: Boolean, default: false },
@@ -173,6 +205,31 @@
 
   const received = ref(null)
   const numpadOpen = ref(false)
+  const splitPayment = ref(false)
+  const otherReceived = ref(null)
+
+  // Whichever currency ISN'T the tenant's base — the secondary field shown
+  // when "Split payment" is on. Same rate convention as printReceipt.js:
+  // khr_exchange_rate is always "KHR per 1 USD".
+  const otherCurrency = computed(() => (currency.value === 'KHR' ? 'USD' : 'KHR'))
+  const otherCurrencySymbol = computed(() => (otherCurrency.value === 'KHR' ? '៛' : '$'))
+  const exchangeRate = computed(() => Number(authStore.posSettings?.khr_exchange_rate) || 4100)
+
+  const otherReceivedInBase = computed(() => {
+    if (!splitPayment.value) return 0
+    const v = Number(otherReceived.value ?? 0)
+    return currency.value === 'KHR' ? v * exchangeRate.value : v / exchangeRate.value
+  })
+
+  // Shown in the summary card as the real currency split (never a
+  // converted "other currency" figure) — same formatter the printed
+  // receipt uses, so the dialog and the paper never disagree.
+  const receivedLineDisplay = computed(() =>
+    formatReceivedAmounts({
+      [currency.value]: Number(received.value ?? 0),
+      [otherCurrency.value]: splitPayment.value ? Number(otherReceived.value ?? 0) : 0
+    })
+  )
 
   // Defaults to the exact amount due every time the dialog opens — staff
   // pays exact far more often than not, so this saves a tap on the Exact
@@ -180,8 +237,13 @@
   watch(
     () => props.modelValue,
     isOpen => {
-      if (isOpen) received.value = props.total || null
-      else numpadOpen.value = false
+      if (isOpen) {
+        received.value = props.total || null
+        splitPayment.value = false
+        otherReceived.value = null
+      } else {
+        numpadOpen.value = false
+      }
     }
   )
 
@@ -207,15 +269,21 @@
     }
   }
 
-  const diff = computed(() => Number(received.value ?? 0) - props.total)
+  const diff = computed(() => Number(received.value ?? 0) + otherReceivedInBase.value - props.total)
 
   // Cash needs enough received; every other method has nothing to validate
   // before confirming (card/QR are confirmed by eye, pay_later collects
   // nothing at all).
-  const canConfirm = computed(() => (props.paymentMethod === 'cash' ? Number(received.value ?? 0) >= props.total : true))
+  const canConfirm = computed(() => (props.paymentMethod === 'cash' ? diff.value >= 0 : true))
 
   function onConfirm() {
-    emit('confirm', props.paymentMethod === 'cash' ? Number(received.value ?? 0) : undefined)
+    if (props.paymentMethod === 'cash') {
+      const receivedUsd = currency.value === 'USD' ? Number(received.value ?? 0) : splitPayment.value ? Number(otherReceived.value ?? 0) : 0
+      const receivedKhr = currency.value === 'KHR' ? Number(received.value ?? 0) : splitPayment.value ? Number(otherReceived.value ?? 0) : 0
+      emit('confirm', { receivedUsd, receivedKhr })
+    } else {
+      emit('confirm', undefined)
+    }
     emit('update:modelValue', false)
   }
 </script>

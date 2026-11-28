@@ -16,12 +16,14 @@ use App\Models\ProductUnit;
 use App\Models\StockMovement;
 use App\Services\CashDrawerService;
 use App\Traits\ResolvesBranchContext;
+use App\Traits\ResolvesCashReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MartPosController extends Controller
 {
     use ResolvesBranchContext;
+    use ResolvesCashReceived;
 
     public function __construct(private CashDrawerService $cashDrawers)
     {
@@ -35,6 +37,8 @@ class MartPosController extends Controller
             'payment_method'              => 'required|in:cash,card,qr,transfer,pay_later',
             'customer_type'               => 'nullable|in:retail,wholesale,mixed',
             'cash_tendered'               => 'nullable|numeric|min:0',
+            'received_usd'                => 'nullable|numeric|min:0',
+            'received_khr'                => 'nullable|numeric|min:0',
             'notes'                       => 'nullable|string|max:500',
             'discount_amount'             => 'nullable|numeric|min:0',
             'customer_id'                 => 'nullable|uuid',
@@ -161,11 +165,18 @@ class MartPosController extends Controller
             $taxAmount      = round(($subtotal - $discountAmount) * $taxRate, 2);
             $totalAmount    = $subtotal - $discountAmount + $taxAmount;
 
+            // Stamped so a receipt reprinted after the tenant changes their
+            // rate still shows the rate that was actually in effect here.
+            $exchangeRate = (float) ($branch->tenant->pos_settings['khr_exchange_rate']
+                ?? \App\Models\Tenant::DEFAULT_POS_SETTINGS['khr_exchange_rate']);
+            $baseCurrency = $branch->tenant->currency ?? 'USD';
+            [$receivedAmounts, $receivedBase] = $this->resolveCashReceived($request, $exchangeRate, $baseCurrency, $totalAmount);
+
             // ── Reject short cash payments instead of silently completing the order ──
             if (
                 $request->payment_method === 'cash'
-                && $request->filled('cash_tendered')
-                && (float) $request->cash_tendered < $totalAmount
+                && ($request->filled('cash_tendered') || $request->filled('received_usd') || $request->filled('received_khr'))
+                && $receivedBase < $totalAmount
             ) {
                 abort(response()->json([
                     'success' => false,
@@ -247,9 +258,9 @@ class MartPosController extends Controller
             $payment      = null;
 
             if (! $payLater) {
-                $cashTendered = (float) ($request->cash_tendered ?? $totalAmount);
+                $cashTendered = $receivedBase;
                 $changeGiven  = $request->payment_method === 'cash'
-                    ? max(0, $cashTendered - $totalAmount)
+                    ? max(0, round($receivedBase - $totalAmount, 2))
                     : null;
 
                 $payment = Payment::create([
@@ -260,7 +271,9 @@ class MartPosController extends Controller
                     'payment_method'  => $paymentMethodMap[$request->payment_method] ?? 'cash',
                     'amount'          => $totalAmount,
                     'change_given'    => $changeGiven,
+                    'received_amounts' => $request->payment_method === 'cash' ? $receivedAmounts : null,
                     'currency'        => $branch->tenant->currency ?? 'USD',
+                    'exchange_rate'   => $exchangeRate,
                     'status'          => 'completed',
                     'paid_at'         => now(),
                 ]);
@@ -435,6 +448,7 @@ class MartPosController extends Controller
             'payment_method'  => $payment?->payment_method ?? 'pay_later',
             'cash_tendered'   => $payment ? (float) ($payment->amount + ($payment->change_given ?? 0)) : null,
             'change_given'    => $payment ? (float) ($payment->change_given ?? 0) : null,
+            'received_amounts' => $payment?->received_amounts,
             'printed_at'      => now()->format('d/m/Y H:i'),
         ];
     }

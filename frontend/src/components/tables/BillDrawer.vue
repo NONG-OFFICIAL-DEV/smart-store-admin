@@ -179,6 +179,27 @@
     return parts.join(' · ')
   }
 
+  // Same source data as itemOptionsLine() above, reshaped into the
+  // {value, price} array the printed bill/receipt's options-line renderer
+  // expects (buildReceiptHtml()/PosReceiptContent.vue) — this was
+  // previously omitted entirely from the printed bill's item mapping, so
+  // customizations never showed up on paper even though they already show
+  // on-screen in this same drawer.
+  function itemCustomizations(item) {
+    const list = []
+    // "Size" label matches the POS-checkout path's convention exactly
+    // (CoffeePOSorderController unshifts the same {label: 'Size', value}
+    // pair onto its own customizations snapshot). Modifier picks have no
+    // label here — TableSessionService::summarize() only persists the
+    // option's own name, never the group it came from (e.g. "Topping"),
+    // so "Pearl" prints bare rather than mislabeled.
+    if (item.variant_name) list.push({ label: 'Size', value: item.variant_name })
+    for (const m of item.modifiers ?? []) {
+      list.push({ value: m.name, price: m.price })
+    }
+    return list
+  }
+
   const props = defineProps({
     modelValue: { type: Boolean, default: false },
     // Already-fetched orders for this table's open session (same shape
@@ -327,14 +348,16 @@
             name: i.product_name,
             qty: i.quantity,
             unit_price: i.unit_price,
-            total_price: i.total_price
+            total_price: i.total_price,
+            customizations: itemCustomizations(i)
           }))
         : unpaidOrders.value.flatMap(o => (o.items ?? []).map(i => ({
             name: i.product_name,
             qty: i.quantity,
             unit_price: i.unit_price,
             total_price: i.total_price,
-            note: i.notes
+            note: i.notes,
+            customizations: itemCustomizations(i)
           }))),
       subtotal: merged?.subtotal ?? totals.value.subtotal,
       discount: merged?.discount ?? totals.value.discount,

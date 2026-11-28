@@ -17,11 +17,14 @@ use App\Models\ProductVariant;
 use App\Models\Table;
 use App\Services\TableSessionService;
 use App\Services\TenantResolver;
+use App\Traits\ResolvesCashReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
+    use ResolvesCashReceived;
+
     public function __construct(
         private TenantResolver $tenantResolver,
         private TableSessionService $tableSessions
@@ -414,6 +417,8 @@ class OrderController extends Controller
             $validated = $request->validate([
                 'payment_method' => 'required|in:cash,card,qr,transfer',
                 'cash_tendered'  => 'nullable|numeric|min:0',
+                'received_usd'   => 'nullable|numeric|min:0',
+                'received_khr'   => 'nullable|numeric|min:0',
                 'redemption_code' => 'nullable|string|max:8',
             ]);
 
@@ -448,12 +453,21 @@ class OrderController extends Controller
         $validated = $request->validate([
             'payment_method' => 'required|in:cash,card,qr,transfer',
             'cash_tendered'  => 'nullable|numeric|min:0',
+            'received_usd'   => 'nullable|numeric|min:0',
+            'received_khr'   => 'nullable|numeric|min:0',
         ]);
+
+        // Stamped so a receipt reprinted after the tenant changes their
+        // rate still shows the rate that was actually in effect here.
+        $exchangeRate = (float) ($order->branch->tenant->pos_settings['khr_exchange_rate']
+            ?? \App\Models\Tenant::DEFAULT_POS_SETTINGS['khr_exchange_rate']);
+        $baseCurrency = $order->branch->tenant->currency ?? 'USD';
+        [$receivedAmounts, $receivedBase] = $this->resolveCashReceived($request, $exchangeRate, $baseCurrency, (float) $order->total_amount);
 
         if (
             $validated['payment_method'] === 'cash'
-            && isset($validated['cash_tendered'])
-            && (float) $validated['cash_tendered'] < (float) $order->total_amount
+            && ($request->filled('cash_tendered') || $request->filled('received_usd') || $request->filled('received_khr'))
+            && $receivedBase < (float) $order->total_amount
         ) {
             return response()->json([
                 'success' => false,
@@ -468,17 +482,11 @@ class OrderController extends Controller
             'transfer' => 'online',
         ];
 
-        return DB::transaction(function () use ($validated, $paymentMethodMap, $order) {
-            $staff        = auth()->user()?->staff;
-            $cashTendered = (float) ($validated['cash_tendered'] ?? $order->total_amount);
-            $changeGiven  = $validated['payment_method'] === 'cash'
-                ? max(0, $cashTendered - (float) $order->total_amount)
+        return DB::transaction(function () use ($validated, $paymentMethodMap, $order, $exchangeRate, $receivedAmounts, $receivedBase) {
+            $staff       = auth()->user()?->staff;
+            $changeGiven = $validated['payment_method'] === 'cash'
+                ? max(0, round($receivedBase - (float) $order->total_amount, 2))
                 : null;
-
-            // Stamped so a receipt reprinted after the tenant changes their
-            // rate still shows the rate that was actually in effect here.
-            $exchangeRate = (float) ($order->branch->tenant->pos_settings['khr_exchange_rate']
-                ?? \App\Models\Tenant::DEFAULT_POS_SETTINGS['khr_exchange_rate']);
 
             $payment = Payment::create([
                 'order_id'       => $order->id,
@@ -487,6 +495,7 @@ class OrderController extends Controller
                 'payment_method' => $paymentMethodMap[$validated['payment_method']],
                 'amount'         => $order->total_amount,
                 'change_given'   => $changeGiven,
+                'received_amounts' => $validated['payment_method'] === 'cash' ? $receivedAmounts : null,
                 'currency'       => $order->branch->tenant->currency ?? 'USD',
                 'exchange_rate'  => $exchangeRate,
                 'status'         => 'completed',
@@ -621,6 +630,7 @@ class OrderController extends Controller
                     'method'         => $payment->payment_method,
                     'cash_tendered'  => (float) $payment->amount + (float) ($payment->change_given ?? 0),
                     'change_given'   => (float) ($payment->change_given ?? 0),
+                    'received_amounts' => $payment->received_amounts,
                     'exchange_rate'  => $payment->exchange_rate !== null ? (float) $payment->exchange_rate : null,
                     'paid_at'        => $payment->paid_at,
                 ];
