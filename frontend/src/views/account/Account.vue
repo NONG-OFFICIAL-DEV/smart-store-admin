@@ -10,14 +10,14 @@
       <v-tab value="profile">{{ t('account.tabs.profile') }}</v-tab>
       <v-tab value="preferences">{{ t('account.tabs.preferences') }}</v-tab>
       <v-tab value="keyboard">{{ t('account.tabs.keyboard') }}</v-tab>
-      <v-tab v-if="sessionsSupported !== false" value="security">{{ t('account.tabs.security') }}</v-tab>
+      <v-tab value="security">{{ t('account.tabs.security') }}</v-tab>
     </v-tabs>
 
     <div class="account-content">
       <ProfileTab v-if="tab === 'profile'" />
       <PreferencesTab v-else-if="tab === 'preferences'" />
       <KeyboardTab v-else-if="tab === 'keyboard'" />
-      <SecurityTab v-else-if="tab === 'security'" @unsupported="sessionsSupported = false" />
+      <SecurityTab v-else-if="tab === 'security'" />
     </div>
   </v-container>
 </template>
@@ -40,10 +40,6 @@
 
   // Refresh keeps the tab — driven entirely by the URL, not local-only state.
   const tab = ref(VALID_TABS.includes(route.query.tab) ? route.query.tab : 'profile')
-  // Set by SecurityTab if the backend ever lacks sessions support (not
-  // expected today — /v1/auth/sessions is a real endpoint — but keeps this
-  // page from showing a permanently-broken tab if that ever changes).
-  const sessionsSupported = ref(true)
 
   watch(tab, value => {
     router.replace({ query: { ...route.query, tab: value } })

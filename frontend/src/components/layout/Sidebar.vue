@@ -23,12 +23,11 @@
     branchName: String,
     roleName: String,
     // 'classic'      → permanent; logo lives in the AppBar
-    // 'icon_rail'    → permanent; logo lives in the AppBar
     // 'sidebar_only' → permanent; brand header + footer actions, no AppBar
     // 'pos_focus'    → temporary overlay; brand header only — same AppBar
-    //                  as Classic/Icon-rail handles branch/language/user
-    //                  (see Layout.vue), just with the drawer always
-    //                  temporary instead of permanent
+    //                  as Classic handles branch/language/user (see
+    //                  Layout.vue), just with the drawer always temporary
+    //                  instead of permanent
     variant: { type: String, default: 'classic' },
     // Open state of the temporary overlay (POS-focus always, every layout
     // below the lg breakpoint — see useSidebarCollapse's isTemporary)
@@ -52,8 +51,8 @@
   // Logo shows in the sidebar for ALL layouts (it no longer lives in the AppBar)
   const showBrand = true
   // Footer actions (branch, language, user) only when there is no AppBar —
-  // POS-focus has one (reused from Classic/Icon-rail, see Layout.vue), so
-  // it's excluded here same as those two.
+  // POS-focus has one (reused from Classic, see Layout.vue), so it's
+  // excluded here same as Classic.
   const showChrome = computed(() => props.variant === 'sidebar_only')
   const isPosFocus = computed(() => props.variant === 'pos_focus')
   // POS-focus's drawer is narrower (280px) than the other permanent-layout
@@ -196,8 +195,8 @@
       </button>
     </div>
     <v-divider class="mx-2" />
-    <!-- Branch switcher: Sidebar-only only (Classic/Icon-rail/POS-focus all
-         show it in the AppBar instead) -->
+    <!-- Branch switcher: Sidebar-only only (Classic/POS-focus both show it
+         in the AppBar instead) -->
     <div
       v-if="showChrome && buName"
       class="sidebar-branch"

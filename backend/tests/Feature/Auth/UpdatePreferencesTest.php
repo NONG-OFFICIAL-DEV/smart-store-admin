@@ -34,13 +34,13 @@ class UpdatePreferencesTest extends TestCase
 
         $this->callUpdatePreferences([
             'preferred_language' => 'km',
-            'ui_preferences' => ['layout' => 'icon_rail', 'theme' => 'dark', 'accent' => 'blue', 'density' => 'compact'],
+            'ui_preferences' => ['layout' => 'sidebar_only', 'theme' => 'dark', 'accent' => 'blue', 'density' => 'compact'],
         ]);
 
         $user->refresh();
         $this->assertSame('km', $user->preferred_language);
         $this->assertSame(
-            ['layout' => 'icon_rail', 'theme' => 'dark', 'accent' => 'blue', 'density' => 'compact'],
+            ['layout' => 'sidebar_only', 'theme' => 'dark', 'accent' => 'blue', 'density' => 'compact'],
             $user->ui_preferences
         );
     }
@@ -77,18 +77,23 @@ class UpdatePreferencesTest extends TestCase
 
     /**
      * Sidebar collapse/expand state (Ctrl/Cmd+B or the floating handle) —
-     * shared across Classic/Sidebar-only/Icon-rail, persisted the same way
-     * as every other appearance preference.
+     * keyed per layout (not one shared flag) so toggling Classic's sidebar
+     * doesn't also collapse/expand Sidebar-only's.
      */
-    public function test_saves_sidebar_collapsed_state(): void
+    public function test_saves_sidebar_collapsed_state_per_layout(): void
     {
         $user = User::create(['email' => 'u4@example.test', 'first_name' => 'U', 'last_name' => '4']);
         Auth::login($user);
 
-        $this->callUpdatePreferences(['ui_preferences' => ['sidebar_collapsed' => true]]);
+        $this->callUpdatePreferences([
+            'ui_preferences' => ['sidebar_collapsed_by_layout' => ['classic' => false, 'sidebar_only' => true]],
+        ]);
 
         $user->refresh();
-        $this->assertTrue($user->ui_preferences['sidebar_collapsed']);
+        $this->assertSame(
+            ['classic' => false, 'sidebar_only' => true],
+            $user->ui_preferences['sidebar_collapsed_by_layout']
+        );
     }
 
     public function test_rejects_a_non_boolean_sidebar_collapsed_value(): void
@@ -97,6 +102,8 @@ class UpdatePreferencesTest extends TestCase
         Auth::login($user);
 
         $this->expectException(ValidationException::class);
-        $this->callUpdatePreferences(['ui_preferences' => ['sidebar_collapsed' => 'not-a-boolean']]);
+        $this->callUpdatePreferences([
+            'ui_preferences' => ['sidebar_collapsed_by_layout' => ['classic' => 'not-a-boolean']],
+        ]);
     }
 }

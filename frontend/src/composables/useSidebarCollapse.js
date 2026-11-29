@@ -2,14 +2,13 @@ import { computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useUiPreferencesStore } from '@/stores/uiPreferencesStore'
 
-// Before the user has ever touched the toggle, each permanent layout starts
-// with its own sensible default — Icon-rail collapsed, Classic/Sidebar-only
-// expanded. Once they toggle it once (any layout), that single choice is
-// remembered and used everywhere (see uiPreferencesStore.sidebarCollapsed).
+// Before the user has ever touched the toggle for a given layout, it starts
+// expanded. Each layout remembers its own choice independently (see
+// uiPreferencesStore.sidebarCollapsedByLayout) — toggling Classic's sidebar
+// must not also change Sidebar-only's.
 const DEFAULT_COLLAPSED_BY_VARIANT = {
   classic: false,
-  sidebar_only: false,
-  icon_rail: true
+  sidebar_only: false
 }
 
 // Single source of truth for "is the sidebar collapsed right now," shared by
@@ -17,7 +16,7 @@ const DEFAULT_COLLAPSED_BY_VARIANT = {
 // floating collapse handle) so they can never disagree.
 //
 // variantRef must be a ref/computed holding the current layout variant
-// ('classic' | 'sidebar_only' | 'icon_rail' | 'pos_focus').
+// ('classic' | 'sidebar_only' | 'pos_focus').
 export function useSidebarCollapse(variantRef) {
   const { mdAndDown } = useDisplay()
   const uiPrefs = useUiPreferencesStore()
@@ -29,12 +28,13 @@ export function useSidebarCollapse(variantRef) {
 
   const isCollapsed = computed(() => {
     if (isTemporary.value) return false
-    if (uiPrefs.sidebarCollapsed !== null) return uiPrefs.sidebarCollapsed
+    const override = uiPrefs.sidebarCollapsedByLayout[variantRef.value]
+    if (typeof override === 'boolean') return override
     return DEFAULT_COLLAPSED_BY_VARIANT[variantRef.value] ?? false
   })
 
   function toggleCollapse() {
-    uiPrefs.setSidebarCollapsed(!isCollapsed.value)
+    uiPrefs.setSidebarCollapsed(variantRef.value, !isCollapsed.value)
   }
 
   return { isTemporary, isCollapsed, toggleCollapse, mdAndDown }

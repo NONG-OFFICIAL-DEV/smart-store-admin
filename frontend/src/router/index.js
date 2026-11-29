@@ -75,10 +75,12 @@ const routes = [
         meta: { requiresAuth: true, transition: 'fade', superAdminAccessible: true }
       },
       {
+        // Change Password/Email + 2FA moved into Account > Security
+        // (used to be its own page, duplicating Account > Profile's
+        // Change Password form) — kept as a redirect so old links/
+        // bookmarks still land somewhere real.
         path: '/settings-security',
-        name: 'settings-security',
-        component: () => import('@/views/settings/Settings.vue'),
-        meta: { requiresAuth: true, transition: 'fade', superAdminAccessible: true }
+        redirect: '/account?tab=security'
       },
       {
         path: '/settings',

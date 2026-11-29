@@ -222,15 +222,11 @@
     "layouts": {
       "classic": {
         "label": "Classic",
-        "hint": "Top bar + full menu. Good for owners on a desktop."
+        "hint": "Top bar + full menu, collapsible to icons any time. Good for owners on a desktop or laptop."
       },
       "sidebar_only": {
         "label": "Sidebar only",
         "hint": "No top bar, more room for products."
-      },
-      "icon_rail": {
-        "label": "Icon rail",
-        "hint": "Top bar + icon-only sidebar. Good for smaller laptops."
       },
       "pos_focus": {
         "label": "POS focus",

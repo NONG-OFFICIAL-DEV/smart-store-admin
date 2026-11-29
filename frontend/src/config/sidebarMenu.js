@@ -337,13 +337,6 @@ export const SIDEBAR_MENU = [
         visible: ctx => !ctx.isSuperAdmin
       },
       {
-        key: 'general-settings',
-        titleKey: 'menu.security',
-        icon: 'mdi-shield-lock-outline',
-        path: '/settings-security',
-        visible: () => true
-      },
-      {
         key: 'integrations',
         titleKey: 'menu.integrations',
         icon: 'mdi-puzzle-outline',

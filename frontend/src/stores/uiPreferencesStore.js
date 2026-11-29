@@ -3,10 +3,24 @@ import authService from '@/api/auth'
 import vuetify, { appDensity, normalizeDensity, applyAccent, normalizeAccent } from '@/plugins/vuetify'
 
 const STORAGE_KEY = 'ui_preferences'
-const LAYOUTS = ['classic', 'sidebar_only', 'icon_rail', 'pos_focus']
+const LAYOUTS = ['classic', 'sidebar_only', 'pos_focus']
 
 function normalizeLayout(value) {
   return LAYOUTS.includes(value) ? value : 'classic'
+}
+
+// Sparse — only holds an entry once the user has actually toggled that
+// specific layout's collapse handle. A layout with no entry here falls back
+// to its own default (DEFAULT_COLLAPSED_BY_VARIANT in useSidebarCollapse.js).
+// Keyed per-layout (rather than one shared boolean) so toggling Classic's
+// sidebar doesn't also collapse/expand Sidebar-only's.
+function normalizeCollapsedMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out = {}
+  for (const key of LAYOUTS) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  return out
 }
 
 // Same module-load-time-restore convention as plugins/vuetify.js — the
@@ -29,13 +43,11 @@ function loadCached() {
     // only meaningful for an owner/multi-branch user; staff are always
     // forced onto their one assigned branch regardless (see authStore).
     defaultBranchId: parsed.defaultBranchId ?? null,
-    // Whether the sidebar is collapsed to its icon rail — shared across
-    // Classic/Sidebar-only/Icon-rail (Ctrl/Cmd+B or the floating handle
-    // toggle it). null = the user has never chosen; each layout then falls
-    // back to its own default (see useSidebarCollapse.js). Read synchronously
-    // here so Sidebar.vue never flashes expanded-then-collapses on load,
-    // same as every other preference in this bag.
-    sidebarCollapsed: parsed.sidebarCollapsed ?? null
+    // Per-layout collapse override (Ctrl/Cmd+B or the floating handle set
+    // it) — see normalizeCollapsedMap above. Read synchronously here so
+    // Sidebar.vue never flashes expanded-then-collapses on load, same as
+    // every other preference in this bag.
+    sidebarCollapsedByLayout: normalizeCollapsedMap(parsed.sidebarCollapsedByLayout)
   }
 }
 
@@ -60,7 +72,7 @@ export const useUiPreferencesStore = defineStore('uiPreferences', {
           accent: this.accent,
           density: this.density,
           defaultBranchId: this.defaultBranchId,
-          sidebarCollapsed: this.sidebarCollapsed
+          sidebarCollapsedByLayout: this.sidebarCollapsedByLayout
         })
       )
       // Legacy standalone keys — PreferencesDialog/AuthLayout/App.vue's
@@ -104,8 +116,8 @@ export const useUiPreferencesStore = defineStore('uiPreferences', {
       this.defaultBranchId = branchId || null
       this.persistAndSync()
     },
-    setSidebarCollapsed(value) {
-      this.sidebarCollapsed = !!value
+    setSidebarCollapsed(layout, value) {
+      this.sidebarCollapsedByLayout = { ...this.sidebarCollapsedByLayout, [layout]: !!value }
       this.persistAndSync()
     },
 
@@ -122,7 +134,7 @@ export const useUiPreferencesStore = defineStore('uiPreferences', {
             accent: this.accent,
             density: this.density,
             default_branch_id: this.defaultBranchId,
-            sidebar_collapsed: this.sidebarCollapsed
+            sidebar_collapsed_by_layout: this.sidebarCollapsedByLayout
           }
         })
         .catch(() => {})
@@ -141,7 +153,9 @@ export const useUiPreferencesStore = defineStore('uiPreferences', {
         accent: normalizeAccent(serverPrefs.accent ?? this.accent),
         density: normalizeDensity(serverPrefs.density ?? this.density),
         defaultBranchId: serverPrefs.default_branch_id ?? this.defaultBranchId,
-        sidebarCollapsed: serverPrefs.sidebar_collapsed ?? this.sidebarCollapsed
+        sidebarCollapsedByLayout: normalizeCollapsedMap(
+          serverPrefs.sidebar_collapsed_by_layout ?? this.sidebarCollapsedByLayout
+        )
       }
       const current = {
         layout: this.layout,
@@ -149,7 +163,7 @@ export const useUiPreferencesStore = defineStore('uiPreferences', {
         accent: this.accent,
         density: this.density,
         defaultBranchId: this.defaultBranchId,
-        sidebarCollapsed: this.sidebarCollapsed
+        sidebarCollapsedByLayout: this.sidebarCollapsedByLayout
       }
       const changed = JSON.stringify(next) !== JSON.stringify(current)
 

@@ -19,7 +19,7 @@
             >
               <v-card-text class="pa-3">
                 <div class="layout-thumb" :class="`layout-thumb--${opt.value}`">
-                  <div v-if="opt.value === 'classic' || opt.value === 'icon_rail'" class="thumb-bar" />
+                  <div v-if="opt.value === 'classic'" class="thumb-bar" />
                   <div class="thumb-body">
                     <div
                       v-if="opt.value !== 'pos_focus'"
@@ -128,7 +128,7 @@
         {{ t('preferences.preview') }}
       </div>
       <div class="preview-shell" :class="`preview-shell--${prefs.layout}`">
-        <div v-if="prefs.layout === 'classic' || prefs.layout === 'icon_rail'" class="preview-topbar">
+        <div v-if="prefs.layout === 'classic'" class="preview-topbar">
           <span class="preview-dot" />
           <span class="preview-pill" />
           <v-spacer />
@@ -178,11 +178,6 @@
       value: 'sidebar_only',
       label: t('preferences.layouts.sidebar_only.label'),
       hint: t('preferences.layouts.sidebar_only.hint')
-    },
-    {
-      value: 'icon_rail',
-      label: t('preferences.layouts.icon_rail.label'),
-      hint: t('preferences.layouts.icon_rail.hint')
     },
     {
       value: 'pos_focus',
@@ -349,9 +344,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-  .preview-sidebar--icon_rail {
-    width: 28px;
   }
   .preview-nav-item {
     height: 7px;

@@ -71,73 +71,6 @@
         </div>
       </v-expand-transition>
     </v-card>
-
-    <!-- Change password -->
-    <v-card variant="outlined" rounded="lg" class="mt-4">
-      <v-card-text class="pa-5">
-        <div class="d-flex align-center gap-2 mb-4">
-          <v-icon size="18" color="primary">mdi-lock-outline</v-icon>
-          <span class="text-title-small font-weight-bold">{{ t('profile.change_password') }}</span>
-        </div>
-
-        <v-form ref="passwordFormRef">
-          <v-row>
-            <v-col cols="12">
-              <v-text-field
-                v-model="passwordForm.current_password"
-                :label="t('profile.current_password')"
-                :type="showCurrent ? 'text' : 'password'"
-                variant="outlined"
-                rounded="lg"
-                prepend-inner-icon="mdi-lock-outline"
-                :append-inner-icon="showCurrent ? 'mdi-eye-off' : 'mdi-eye'"
-                :rules="[v => !!v || t('validation.required')]"
-                @click:append-inner="showCurrent = !showCurrent"
-              />
-            </v-col>
-            <v-col cols="12" sm="6">
-              <v-text-field
-                v-model="passwordForm.new_password"
-                :label="t('profile.new_password')"
-                :type="showNew ? 'text' : 'password'"
-                variant="outlined"
-                rounded="lg"
-                prepend-inner-icon="mdi-lock-plus-outline"
-                :append-inner-icon="showNew ? 'mdi-eye-off' : 'mdi-eye'"
-                :rules="passwordRules"
-                :hint="t('account.profile.password_strength_hint')"
-                persistent-hint
-                @click:append-inner="showNew = !showNew"
-              />
-            </v-col>
-            <v-col cols="12" sm="6">
-              <v-text-field
-                v-model="passwordForm.new_password_confirmation"
-                :label="t('profile.confirm_password')"
-                :type="showNew ? 'text' : 'password'"
-                variant="outlined"
-                rounded="lg"
-                prepend-inner-icon="mdi-lock-check-outline"
-                :rules="[v => v === passwordForm.new_password || t('validation.password_mismatch')]"
-              />
-            </v-col>
-          </v-row>
-        </v-form>
-
-        <div class="d-flex justify-end mt-2">
-          <v-btn
-            color="primary"
-            variant="flat"
-            rounded="lg"
-            :loading="changingPassword"
-            prepend-icon="mdi-content-save-outline"
-            @click="submitChangePassword"
-          >
-            {{ t('profile.change_password') }}
-          </v-btn>
-        </div>
-      </v-card-text>
-    </v-card>
   </div>
 </template>
 
@@ -210,44 +143,6 @@
       notif(err?.response?.data?.message || t('account.profile.save_failed'), { type: 'error' })
     } finally {
       saving.value = false
-    }
-  }
-
-  // ── Change password ──────────────────────────────────────────────────────
-  const passwordFormRef = ref(null)
-  const showCurrent = ref(false)
-  const showNew = ref(false)
-  const changingPassword = ref(false)
-  const passwordForm = reactive({
-    current_password: '',
-    new_password: '',
-    new_password_confirmation: ''
-  })
-  const passwordRules = [
-    v => !!v || t('validation.required'),
-    v => (v && v.length >= 8) || t('validation.password_min_length')
-  ]
-
-  async function submitChangePassword() {
-    const { valid } = await passwordFormRef.value.validate()
-    if (!valid) return
-
-    changingPassword.value = true
-    try {
-      await authService.changePassword(
-        passwordForm.current_password,
-        passwordForm.new_password,
-        passwordForm.new_password_confirmation
-      )
-      notif(t('profile.password_changed'), { type: 'success' })
-      passwordForm.current_password = ''
-      passwordForm.new_password = ''
-      passwordForm.new_password_confirmation = ''
-      passwordFormRef.value.resetValidation()
-    } catch (err) {
-      notif(err?.response?.data?.message || t('profile.password_change_failed'), { type: 'error' })
-    } finally {
-      changingPassword.value = false
     }
   }
 </script>

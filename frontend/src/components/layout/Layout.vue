@@ -1,6 +1,6 @@
 <template>
   <div>
-    <template v-if="layout === 'classic' || layout === 'icon_rail'">
+    <template v-if="layout === 'classic'">
       <sidebar
         :variant="layout"
         v-model="navOpen"

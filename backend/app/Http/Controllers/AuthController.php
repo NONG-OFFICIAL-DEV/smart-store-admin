@@ -389,12 +389,17 @@ class AuthController extends Controller
         $validated = $request->validate([
             'preferred_language' => ['nullable', 'in:en,km'],
             'ui_preferences' => ['nullable', 'array'],
-            'ui_preferences.layout' => ['nullable', 'in:classic,sidebar_only,icon_rail,pos_focus'],
+            'ui_preferences.layout' => ['nullable', 'in:classic,sidebar_only,pos_focus'],
             'ui_preferences.theme' => ['nullable', 'in:light,dark,auto'],
             'ui_preferences.accent' => ['nullable', 'in:teal,blue,orange,purple,rose'],
             'ui_preferences.density' => ['nullable', 'in:comfortable,compact'],
             'ui_preferences.default_branch_id' => ['nullable', 'uuid'],
-            'ui_preferences.sidebar_collapsed' => ['nullable', 'boolean'],
+            // Per-layout, not a single shared flag — see
+            // uiPreferencesStore.js's sidebarCollapsedByLayout for why.
+            'ui_preferences.sidebar_collapsed_by_layout' => ['nullable', 'array'],
+            'ui_preferences.sidebar_collapsed_by_layout.classic' => ['nullable', 'boolean'],
+            'ui_preferences.sidebar_collapsed_by_layout.sidebar_only' => ['nullable', 'boolean'],
+            'ui_preferences.sidebar_collapsed_by_layout.pos_focus' => ['nullable', 'boolean'],
         ]);
 
         $data = [];
