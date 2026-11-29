@@ -5,65 +5,133 @@
       :subtitle="t('orders_admin.subtitle')"
     />
 
-    <v-row v-if="stats" density="compact" class="mb-4">
-      <v-col cols="6" sm="3">
+    <v-row density="compact" class="mb-4">
+      <v-col cols="6" sm="4">
         <v-card rounded="lg" border elevation="0" class="pa-4">
           <div class="text-body-small text-medium-emphasis">
             {{ t('orders_admin.stats.total_orders') }}
           </div>
-          <div class="text-title-large font-weight-bold">{{ stats.total_orders }}</div>
+          <div class="text-title-large font-weight-bold">{{ stats?.total_orders ?? '—' }}</div>
         </v-card>
       </v-col>
-      <v-col cols="6" sm="3">
+      <v-col cols="6" sm="4">
         <v-card rounded="lg" border elevation="0" class="pa-4">
           <div class="text-body-small text-medium-emphasis">
             {{ t('orders_admin.stats.total_revenue') }}
           </div>
           <div class="text-title-large font-weight-bold">
-            {{ format(stats.total_revenue) }}
+            {{ stats ? format(stats.total_revenue) : '—' }}
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="12" sm="4">
+        <v-card rounded="lg" border elevation="0" class="pa-4">
+          <div class="text-body-small text-medium-emphasis">
+            {{ t('orders_admin.stats.avg_order') }}
+          </div>
+          <div class="text-title-large font-weight-bold">
+            {{ stats?.total_orders ? format(stats.total_revenue / stats.total_orders) : '—' }}
           </div>
         </v-card>
       </v-col>
     </v-row>
 
-    <v-row density="compact" align="center" class="mb-2">
-      <v-col cols="6" sm="3">
-        <v-select
-          v-model="filters.status"
-          :items="statusOptions"
-          item-title="label"
-          item-value="value"
-          :label="t('orders_admin.filters.status')"
-          variant="outlined"
-          rounded="lg"
-          clearable
-        />
-      </v-col>
-      <v-col cols="6" sm="3">
-        <v-select
-          v-model="filters.order_type"
-          :items="orderTypeOptions"
-          item-title="label"
-          item-value="value"
-          :label="t('orders_admin.filters.order_type')"
-          variant="outlined"
-          rounded="lg"
-          clearable
-        />
-      </v-col>
-      <v-col cols="6" sm="3">
-        <AppDatePicker
-          v-model="filters.date_from"
-          :label="t('orders_admin.filters.date_from')"
-        />
-      </v-col>
-      <v-col cols="6" sm="3">
-        <AppDatePicker
-          v-model="filters.date_to"
-          :label="t('orders_admin.filters.date_to')"
-        />
-      </v-col>
-    </v-row>
+    <v-card rounded="lg" elevation="0" border class="pa-4 mb-4">
+      <v-row density="compact" align="center">
+        <v-col cols="12" sm="4" md="3">
+          <v-select
+            v-model="filters.branch_id"
+            :items="branchOptions"
+            item-title="name"
+            item-value="id"
+            :disabled="branchLocked"
+            :label="t('orders_admin.filters.branch')"
+            variant="outlined"
+            rounded="lg"
+            hide-details
+            prepend-inner-icon="mdi-store-outline"
+          />
+        </v-col>
+        <v-col cols="6" sm="4" md="2">
+          <v-select
+            v-model="filters.status"
+            :items="statusOptions"
+            item-title="label"
+            item-value="value"
+            :label="t('orders_admin.filters.status')"
+            variant="outlined"
+            rounded="lg"
+            hide-details
+            clearable
+          />
+        </v-col>
+        <v-col cols="6" sm="4" md="2">
+          <v-select
+            v-model="filters.order_type"
+            :items="orderTypeOptions"
+            item-title="label"
+            item-value="value"
+            :label="t('orders_admin.filters.order_type')"
+            variant="outlined"
+            rounded="lg"
+            hide-details
+            clearable
+          />
+        </v-col>
+        <v-col cols="12" sm="8" md="4">
+          <v-menu v-model="rangeMenu" :close-on-content-click="false" location="bottom start">
+            <template #activator="{ props: activatorProps }">
+              <v-text-field
+                v-bind="activatorProps"
+                :model-value="rangeDisplayText"
+                :label="t('orders_admin.filters.date_range')"
+                :placeholder="t('reports.filter.pick_dates')"
+                prepend-inner-icon="mdi-calendar-range"
+                append-inner-icon="mdi-menu-down"
+                readonly
+                hide-details
+                rounded="lg"
+              />
+            </template>
+            <v-card rounded="lg" elevation="6">
+              <v-date-range-picker v-model="pickerRange" independent-months>
+                <template #footer>
+                  <div class="d-flex align-center justify-space-between w-100 px-3 pb-3">
+                    <span class="text-caption text-medium-emphasis">{{ rangeHint }}</span>
+                    <div class="d-flex ga-2">
+                      <v-btn size="small" variant="text" rounded="lg" @click="pickerRange = []">
+                        {{ t('btn.reset') }}
+                      </v-btn>
+                      <v-btn
+                        size="small"
+                        color="primary"
+                        variant="flat"
+                        rounded="lg"
+                        :disabled="pickerRange.length < 2"
+                        @click="applyRange"
+                      >
+                        {{ t('btn.apply') }}
+                      </v-btn>
+                    </div>
+                  </div>
+                </template>
+              </v-date-range-picker>
+            </v-card>
+          </v-menu>
+        </v-col>
+        <v-col cols="12" md="1" class="d-flex justify-end">
+          <v-btn
+            v-if="hasActiveFilters"
+            icon="mdi-filter-remove-outline"
+            variant="tonal"
+            color="error"
+            rounded="lg"
+            :title="t('orders_admin.filters.clear')"
+            @click="clearFilters"
+          />
+        </v-col>
+      </v-row>
+    </v-card>
 
     <v-card rounded="lg" elevation="0" border class="pa-4">
       <AppTable
@@ -89,10 +157,15 @@
           </span>
         </template>
 
+        <template #item.branch_name="{ item }">
+          <span class="text-body-medium">{{ item.branch?.name ?? '—' }}</span>
+        </template>
+
         <template #item.order_type="{ item }">
-          <span class="text-body-medium text-capitalize">
-            {{ (item.order_type ?? '').replace('_', ' ') }}
-          </span>
+          <v-chip size="small" variant="tonal" rounded="lg" :color="typeColor(item.order_type)">
+            <v-icon start size="12">{{ typeIcon(item.order_type) }}</v-icon>
+            {{ t(`orders_admin.order_type.${item.order_type}`) }}
+          </v-chip>
         </template>
 
         <template #item.items_count="{ item }">
@@ -110,11 +183,17 @@
         </template>
 
         <template #item.payment_method="{ item }">
-          <span class="text-body-medium text-uppercase">
-            {{
-              item.payments?.[0]?.payment_method ?? item.payment_method ?? '—'
-            }}
-          </span>
+          <v-chip
+            v-if="orderPaymentMethod(item)"
+            size="small"
+            variant="tonal"
+            rounded="lg"
+            :color="methodColor(orderPaymentMethod(item))"
+          >
+            <v-icon start size="12">{{ methodIcon(orderPaymentMethod(item)) }}</v-icon>
+            {{ t(`reports.payment_method.${orderPaymentMethod(item)}`) }}
+          </v-chip>
+          <span v-else class="text-body-small text-medium-emphasis">—</span>
         </template>
 
         <template #item.actions="{ item }">
@@ -145,7 +224,7 @@
     <AppDialog
       v-model="detailDialog"
       :title="detailOrder?.order_number ?? ''"
-      :max-width="440"
+      :max-width="480"
       :loading="detailLoading"
     >
       <template v-if="detailOrder">
@@ -159,6 +238,12 @@
             size="small"
           />
         </div>
+        <div class="d-flex justify-space-between text-body-medium mb-2">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.order_type') }}</span>
+          <v-chip size="small" variant="tonal" rounded="lg" :color="typeColor(detailOrder.order_type)">
+            {{ t(`orders_admin.order_type.${detailOrder.order_type}`) }}
+          </v-chip>
+        </div>
         <div
           v-if="detailOrder.table"
           class="d-flex justify-space-between text-body-medium mb-2"
@@ -168,22 +253,80 @@
           </span>
           <span>{{ detailOrder.table.number }}</span>
         </div>
+        <div class="d-flex justify-space-between text-body-medium mb-2">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.customer') }}</span>
+          <span>{{ detailOrder.customer?.name ?? t('orders_admin.walk_in') }}</span>
+        </div>
+        <div v-if="detailOrder.branch" class="d-flex justify-space-between text-body-medium mb-2">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.branch') }}</span>
+          <span>{{ detailOrder.branch.name }}</span>
+        </div>
+        <div v-if="detailOrder.cashier" class="d-flex justify-space-between text-body-medium mb-2">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.cashier') }}</span>
+          <span>{{ detailOrder.cashier }}</span>
+        </div>
+        <div class="d-flex justify-space-between text-body-medium mb-2">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.date') }}</span>
+          <span>{{ formatDateTime(detailOrder.created_at) }}</span>
+        </div>
         <v-divider class="my-2" />
         <div
           v-for="item in detailOrder.items"
           :key="item.id"
-          class="d-flex justify-space-between text-body-medium mb-1"
+          class="mb-2"
         >
-          <span>{{ item.quantity }} × {{ item.product_name }}</span>
-          <span class="font-weight-medium">
-            {{ format(item.total_price) }}
-          </span>
+          <div class="d-flex justify-space-between text-body-medium">
+            <span>{{ item.quantity }} × {{ item.product_name }}</span>
+            <span class="font-weight-medium">
+              {{ format(item.total_price) }}
+            </span>
+          </div>
+          <div v-if="item.modifiers?.length" class="text-body-small text-medium-emphasis">
+            {{ item.modifiers.map(m => m.name).join(', ') }}
+          </div>
+          <div v-if="item.notes" class="text-body-small text-info">
+            {{ item.notes }}
+          </div>
         </div>
         <v-divider class="my-2" />
-        <div class="d-flex justify-space-between text-body-large font-weight-bold">
+        <div class="d-flex justify-space-between text-body-medium mb-1">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.subtotal') }}</span>
+          <span>{{ format(detailOrder.subtotal) }}</span>
+        </div>
+        <div v-if="detailOrder.discount_amount > 0" class="d-flex justify-space-between text-body-medium mb-1">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.discount') }}</span>
+          <span class="text-error">-{{ format(detailOrder.discount_amount) }}</span>
+        </div>
+        <div v-if="detailOrder.tax_amount > 0" class="d-flex justify-space-between text-body-medium mb-1">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.tax') }}</span>
+          <span>{{ format(detailOrder.tax_amount) }}</span>
+        </div>
+        <div v-if="detailOrder.service_charge_amount > 0" class="d-flex justify-space-between text-body-medium mb-1">
+          <span class="text-medium-emphasis">{{ t('orders_admin.detail.service_charge') }}</span>
+          <span>{{ format(detailOrder.service_charge_amount) }}</span>
+        </div>
+        <v-divider class="my-2" />
+        <div class="d-flex justify-space-between text-body-large font-weight-bold mb-2">
           <span>{{ t('orders_admin.detail.total') }}</span>
           <span>{{ format(detailOrder.total_amount) }}</span>
         </div>
+        <template v-if="detailOrder.payment">
+          <v-divider class="my-2" />
+          <div class="d-flex justify-space-between text-body-medium mb-1">
+            <span class="text-medium-emphasis">{{ t('orders_admin.detail.payment_method') }}</span>
+            <v-chip size="small" variant="tonal" rounded="lg" :color="methodColor(detailOrder.payment.method)">
+              {{ t(`reports.payment_method.${detailOrder.payment.method}`) }}
+            </v-chip>
+          </div>
+          <div v-if="detailOrder.payment.cash_tendered" class="d-flex justify-space-between text-body-medium mb-1">
+            <span class="text-medium-emphasis">{{ t('orders_admin.detail.cash_tendered') }}</span>
+            <span>{{ format(detailOrder.payment.cash_tendered) }}</span>
+          </div>
+          <div v-if="detailOrder.payment.change_given" class="d-flex justify-space-between text-body-medium">
+            <span class="text-medium-emphasis">{{ t('orders_admin.detail.change_given') }}</span>
+            <span class="text-success">{{ format(detailOrder.payment.change_given) }}</span>
+          </div>
+        </template>
       </template>
       <template #actions="{ loading }">
         <v-btn
@@ -244,17 +387,18 @@
 </template>
 
 <script setup>
-  import { ref, reactive, onMounted, onUnmounted } from 'vue'
+  import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { format as formatDate, parseISO } from 'date-fns'
   import {
     AppTable,
     AppStatusChip,
     AppDialog,
-    AppToolbar,
-    AppDatePicker
+    AppToolbar
   } from '@nong-official-dev/core'
   import { useOrderStore } from '@/stores/orderStore'
   import { useAuthStore } from '@/stores/authStore'
+  import { useBranchStore } from '@/stores/branchStore'
   import { getAllOrdersReportApi } from '@/api/orderService'
   import SettlePaymentDialog from '@/components/orders/SettlePaymentDialog.vue'
   import { useDate } from '@/composables/useDate'
@@ -275,17 +419,80 @@
   const { t } = useI18n()
   const orderStore = useOrderStore()
   const authStore = useAuthStore()
+  const branchStore = useBranchStore()
   const { formatDateTime } = useDate()
 
   const tableRef = ref(null)
   const stats = ref(null)
 
+  // Staff are pinned to their one branch and can't see any other branch's
+  // orders — same access rule as ReportsFilterBar.vue. Owners get "All
+  // branches" plus the full list; the backend (orderReport()) already
+  // defaults to every branch the user can see when branch_ids is omitted.
+  const branchLocked = computed(() => !!authStore.branch_id)
+  const branchOptions = computed(() => {
+    if (branchLocked.value) {
+      const mine = branchStore.branches.find(b => b.id === authStore.branch_id)
+      return mine ? [mine] : []
+    }
+    return [{ id: null, name: t('orders_admin.filters.all_branches') }, ...branchStore.branches]
+  })
+
   const filters = reactive({
     status: null,
     order_type: null,
+    branch_id: branchLocked.value ? authStore.branch_id : null,
     date_from: null,
     date_to: null
   })
+
+  const hasActiveFilters = computed(() =>
+    !!(filters.status || filters.order_type || filters.date_from || filters.date_to || (!branchLocked.value && filters.branch_id))
+  )
+  function clearFilters() {
+    filters.status = null
+    filters.order_type = null
+    filters.date_from = null
+    filters.date_to = null
+    pickerRange.value = []
+    if (!branchLocked.value) filters.branch_id = null
+  }
+
+  // Same date-range-picker convention as ReportsFilterBar.vue — pickerRange
+  // is its own plain ref (not derived from filters.date_from/date_to) so an
+  // in-progress 1-element selection never gets fed back into the picker as
+  // a completed range; only Apply commits it to filters.date_from/date_to
+  // (and triggers AppTable's refetch via its deep-watched `filters` prop).
+  const rangeMenu = ref(false)
+  const pickerRange = ref([])
+
+  watch(rangeMenu, open => {
+    if (!open) return
+    pickerRange.value = filters.date_from && filters.date_to
+      ? [parseISO(filters.date_from), parseISO(filters.date_to)]
+      : []
+  })
+
+  const rangeHint = computed(() => {
+    if (pickerRange.value.length === 0) return t('reports.filter.pick_start_date')
+    if (pickerRange.value.length === 1) return t('reports.filter.pick_end_date')
+    const first = pickerRange.value[0]
+    const last = pickerRange.value[pickerRange.value.length - 1]
+    return `${formatDate(first, 'dd/MM/yyyy')} - ${formatDate(last, 'dd/MM/yyyy')}`
+  })
+
+  function applyRange() {
+    if (pickerRange.value.length < 2) return
+    filters.date_from = formatDate(pickerRange.value[0], 'yyyy-MM-dd')
+    filters.date_to = formatDate(pickerRange.value[pickerRange.value.length - 1], 'yyyy-MM-dd')
+    rangeMenu.value = false
+  }
+
+  const rangeDisplayText = computed(() =>
+    filters.date_from && filters.date_to
+      ? `${formatDate(parseISO(filters.date_from), 'dd/MM/yyyy')} - ${formatDate(parseISO(filters.date_to), 'dd/MM/yyyy')}`
+      : ''
+  )
 
   const statusOptions = [
     'draft',
@@ -318,7 +525,10 @@
     refunded: { color: 'error', label: t('orders_admin.status.refunded') }
   }
 
-  const headers = [
+  // Branch column only earns its place when there's more than one branch to
+  // tell apart — a locked single-branch user already knows where they are,
+  // showing it on every row there would just be noise.
+  const headers = computed(() => [
     {
       title: t('orders_admin.columns.order'),
       key: 'order_number',
@@ -329,6 +539,9 @@
       key: 'customer',
       sortable: false
     },
+    ...(!branchLocked.value
+      ? [{ title: t('orders_admin.columns.branch'), key: 'branch_name', sortable: false }]
+      : []),
     {
       title: t('orders_admin.columns.type'),
       key: 'order_type',
@@ -353,7 +566,39 @@
     },
     { title: t('orders_admin.columns.status'), key: 'status', sortable: false },
     { title: '', key: 'actions', sortable: false, align: 'end' }
-  ]
+  ])
+
+  // Same order-type/payment-method color+icon convention as
+  // reports/sales/OrdersTab.vue and reports/pos/PaymentsTab.vue — labels
+  // come from the shared reports.payment_method.* i18n keys so there's one
+  // source of truth for how a payment method reads, not a third copy.
+  function typeColor(value) {
+    return { dine_in: 'primary', takeaway: 'info', delivery: 'warning', online: 'purple' }[value] ?? 'grey'
+  }
+  function typeIcon(value) {
+    return {
+      dine_in: 'mdi-silverware',
+      takeaway: 'mdi-bag-personal-outline',
+      delivery: 'mdi-moped',
+      online: 'mdi-web'
+    }[value] ?? 'mdi-cart-outline'
+  }
+  function methodColor(method) {
+    return { cash: 'success', card: 'primary', qr_code: 'info', online: 'purple', loyalty_points: 'warning', voucher: 'indigo' }[method] ?? 'grey'
+  }
+  function methodIcon(method) {
+    return {
+      cash: 'mdi-cash',
+      card: 'mdi-credit-card-outline',
+      qr_code: 'mdi-qrcode',
+      online: 'mdi-web',
+      loyalty_points: 'mdi-star-outline',
+      voucher: 'mdi-ticket-percent-outline'
+    }[method] ?? 'mdi-cash-multiple'
+  }
+  function orderPaymentMethod(item) {
+    return item.payments?.[0]?.payment_method ?? item.payment_method ?? null
+  }
 
   // orderReport() is legacy (deferred `Order` model, per this repo's own
   // CLAUDE.md) and pre-dates the perPage/sortBy camelCase convention other
@@ -366,6 +611,11 @@
       search: params.search,
       status: params.status,
       order_type: params.order_type,
+      // Backend takes branch_ids[] (plural, array) not a singular branch_id
+      // — see orderReport()'s own resolution of allowedBranchIds. Omitting
+      // it entirely (not sending branch_ids: [null]) lets the backend fall
+      // back to "every branch this user can see", matching "All Branches".
+      branch_ids: params.branch_id ? [params.branch_id] : undefined,
       date_from: params.date_from,
       date_to: params.date_to
     })
@@ -511,11 +761,15 @@
   }
 
   // ── Live push (new order placed from the e-menu) ───────────────────────
-  // No branch picker on this page — subscribes to the signed-in staff
-  // member's own/active branch, same source KitchenDisplay.vue uses.
+  // Live push still only ever subscribes to the signed-in staff member's
+  // own/active branch (same source KitchenDisplay.vue uses) — the branch
+  // filter above only changes which branch's orders the TABLE shows, not
+  // which branch's live "new order" sound/refresh this page listens for.
   let orderChannelName = null
 
-  onMounted(() => {
+  onMounted(async () => {
+    if (!branchLocked.value) await branchStore.fetchBranches()
+
     const echo = getEcho()
     const branchId = authStore.activeBranchId || authStore.branch_id
     if (echo && branchId) {

@@ -40,6 +40,15 @@
   )
 
   const tableRef = ref(null)
+  // ScheduleTab keeps its own staff roster (loaded once on mount/branch
+  // change — see its own loadStaff()), independent of this page's `roster`.
+  // v-window keeps every tab mounted (it's a show/hide, not a
+  // mount/unmount), so a staff created from the page-level "Add Staff"
+  // button — reachable while the default 'schedule' tab is still active —
+  // never reached ScheduleTab's list on its own; it needed a manual page
+  // refresh to show up. Reload it explicitly alongside the other
+  // post-save refreshes below.
+  const scheduleTabRef = ref(null)
   const roleFilter = ref(null)
   const teamSearch = ref('')
   const dialog = ref(false)
@@ -113,6 +122,7 @@
       dialog.value = false
       tableRef.value?.refresh()
       loadRoster()
+      scheduleTabRef.value?.reload()
     } catch {
       notif('Failed to save staff', { type: 'error' })
     } finally {
@@ -129,6 +139,7 @@
       )
       tableRef.value?.refresh()
       loadRoster()
+      scheduleTabRef.value?.reload()
     } catch {
       notif('Failed to update status', { type: 'error' })
     }
@@ -305,6 +316,7 @@
       <!-- ══════════════════ SCHEDULE ══════════════════════ -->
       <v-window-item value="schedule">
         <ScheduleTab
+          ref="scheduleTabRef"
           :branch-id="branchId"
           @changed="loadWeekAssignments"
           @open-manage-shifts="manageShiftsOpen = true"

@@ -4,7 +4,7 @@
     <ReportErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else-if="data">
       <!-- KPI row -->
-      <v-row density="compact" class="mb-4">
+      <v-row density="compact" class="mb-4 mt-2">
         <v-col cols="12" sm="4">
           <ReportKpiCard :label="t('reports.inventory.kpi_stock_value')" :primary-value="money(data.kpis.stock_value).primary" :secondary-value="money(data.kpis.stock_value).secondary" />
         </v-col>

@@ -202,4 +202,11 @@
     emit('changed')
     notif(t('staff.schedule.copy.result', { copied, skipped }), { type: 'success' })
   }
+
+  // Lets StaffManagement.vue refresh this tab's independent staff list
+  // after creating/editing staff from its page-level "Add Staff" button —
+  // v-window keeps this component mounted even while hidden, so it would
+  // otherwise never pick up a newly created staff member without a full
+  // page reload.
+  defineExpose({ reload })
 </script>

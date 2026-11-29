@@ -3581,13 +3581,18 @@
     "subtitle": "រកមើល និងត្រងការបញ្ជាទិញទាំងអស់ដែលបានធ្វើតាមប្រព័ន្ធ POS។",
     "stats": {
       "total_orders": "ការបញ្ជាទិញសរុប",
-      "total_revenue": "ចំណូលសរុប"
+      "total_revenue": "ចំណូលសរុប",
+      "avg_order": "ការបញ្ជាទិញជាមធ្យម"
     },
     "filters": {
       "status": "ស្ថានភាព",
       "order_type": "ប្រភេទការបញ្ជាទិញ",
       "date_from": "ពី",
-      "date_to": "ដល់"
+      "date_to": "ដល់",
+      "branch": "សាខា",
+      "clear": "សម្អាតតម្រង",
+      "all_branches": "គ្រប់សាខា",
+      "date_range": "ចន្លោះកាលបរិច្ឆេទ"
     },
     "walk_in": "អតិថិជនចូលមក",
     "empty": "រកមិនឃើញការបញ្ជាទិញទេ។",
@@ -3598,12 +3603,25 @@
       "items": "មុខទំនិញ",
       "total": "សរុប",
       "payment": "ការទូទាត់",
-      "status": "ស្ថានភាព"
+      "status": "ស្ថានភាព",
+      "branch": "សាខា"
     },
     "detail": {
       "status": "ស្ថានភាព",
       "table": "តុ",
-      "total": "សរុប"
+      "total": "សរុប",
+      "order_type": "ប្រភេទការបញ្ជាទិញ",
+      "customer": "អតិថិជន",
+      "branch": "សាខា",
+      "cashier": "អ្នកគិតលុយ",
+      "date": "កាលបរិច្ឆេទ",
+      "subtotal": "សរុបរង",
+      "discount": "បញ្ចុះតម្លៃ",
+      "tax": "ពន្ធ",
+      "service_charge": "ថ្លៃសេវា",
+      "payment_method": "វិធីបង់ប្រាក់",
+      "cash_tendered": "ប្រាក់ទទួល",
+      "change_given": "ប្រាក់អាប់"
     },
     "status": {
       "draft": "សេចក្តីព្រាង",

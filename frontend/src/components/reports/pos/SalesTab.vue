@@ -4,7 +4,7 @@
     <ReportErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else-if="data">
       <!-- KPI row -->
-      <v-row density="compact" class="mb-4">
+      <v-row density="compact" class="mb-4 mt-2">
         <v-col cols="6" md="3">
           <ReportKpiCard :label="t('reports.sales.kpi_gross')" :primary-value="moneyOf(data.kpis.gross).primary" :secondary-value="moneyOf(data.kpis.gross).secondary" />
         </v-col>
@@ -33,32 +33,50 @@
         <WeekdayHourHeatmap :data="data.heatmap" />
       </v-card>
 
-      <!-- Breakdown tables -->
+      <!-- Breakdowns — bar-row lists (same convention as Overview's Order
+           Types/Payments cards) rather than full data tables, since each of
+           these only ever has a handful of rows (order types, sources,
+           branches) — a table's header/sort/search chrome was overkill. -->
       <v-row density="compact" class="mb-4">
         <v-col cols="12" :md="data.by_branch.length ? 4 : 6">
-          <v-card rounded="xl" border elevation="0">
-            <div class="pa-4 pb-2 text-body-medium font-weight-bold">{{ t('reports.sales.by_order_type_title') }}</div>
-            <ReportTable :items="data.by_order_type" :headers="orderTypeHeaders" :show-search="false" item-value="type">
-              <template #item.type="{ item }">{{ t(`orders_admin.order_type.${item.type}`) }}</template>
-              <template #item.amount="{ item }">{{ moneyOf(item.amount).primary }}</template>
-            </ReportTable>
+          <v-card rounded="xl" border elevation="0" class="pa-5 h-100">
+            <div class="text-body-large font-weight-bold mb-3">{{ t('reports.sales.by_order_type_title') }}</div>
+            <ReportBarRow
+              v-for="row in withPct(data.by_order_type)"
+              :key="row.type"
+              :label="t(`orders_admin.order_type.${row.type}`)"
+              :value-label="moneyOf(row.amount).primary"
+              :pct="row.pct"
+              color="rgb(var(--v-theme-indigo))"
+            />
+            <ReportEmptyState v-if="!data.by_order_type.length" icon="mdi-receipt-text-outline" :title="t('reports.overview.no_data')" />
           </v-card>
         </v-col>
         <v-col cols="12" :md="data.by_branch.length ? 4 : 6">
-          <v-card rounded="xl" border elevation="0">
-            <div class="pa-4 pb-2 text-body-medium font-weight-bold">{{ t('reports.sales.by_source_title') }}</div>
-            <ReportTable :items="data.by_source" :headers="sourceHeaders" :show-search="false" item-value="source">
-              <template #item.source="{ item }">{{ t(`reports.sales.source_${item.source}`) }}</template>
-              <template #item.amount="{ item }">{{ moneyOf(item.amount).primary }}</template>
-            </ReportTable>
+          <v-card rounded="xl" border elevation="0" class="pa-5 h-100">
+            <div class="text-body-large font-weight-bold mb-3">{{ t('reports.sales.by_source_title') }}</div>
+            <ReportBarRow
+              v-for="row in withPct(data.by_source)"
+              :key="row.source"
+              :label="t(`reports.sales.source_${row.source}`)"
+              :value-label="moneyOf(row.amount).primary"
+              :pct="row.pct"
+              color="rgb(var(--v-theme-info))"
+            />
+            <ReportEmptyState v-if="!data.by_source.length" icon="mdi-qrcode" :title="t('reports.overview.no_data')" />
           </v-card>
         </v-col>
         <v-col v-if="data.by_branch.length" cols="12" md="4">
-          <v-card rounded="xl" border elevation="0">
-            <div class="pa-4 pb-2 text-body-medium font-weight-bold">{{ t('reports.sales.by_branch_title') }}</div>
-            <ReportTable :items="data.by_branch" :headers="branchHeaders" :show-search="false" item-value="branch">
-              <template #item.amount="{ item }">{{ moneyOf(item.amount).primary }}</template>
-            </ReportTable>
+          <v-card rounded="xl" border elevation="0" class="pa-5 h-100">
+            <div class="text-body-large font-weight-bold mb-3">{{ t('reports.sales.by_branch_title') }}</div>
+            <ReportBarRow
+              v-for="row in withPct(data.by_branch)"
+              :key="row.branch"
+              :label="row.branch"
+              :value-label="moneyOf(row.amount).primary"
+              :pct="row.pct"
+              color="rgb(var(--v-theme-success))"
+            />
           </v-card>
         </v-col>
       </v-row>
@@ -104,7 +122,9 @@
   import ReportChart from '@/components/reports/ReportChart.vue'
   import ReportTable from '@/components/reports/ReportTable.vue'
   import ReportErrorState from '@/components/reports/ReportErrorState.vue'
+  import ReportEmptyState from '@/components/reports/ReportEmptyState.vue'
   import ReportKpiCard from './ReportKpiCard.vue'
+  import ReportBarRow from './ReportBarRow.vue'
   import WeekdayHourHeatmap from './WeekdayHourHeatmap.vue'
   import OrderDetailDialog from '@/components/orders/OrderDetailDialog.vue'
 
@@ -144,21 +164,14 @@
     return money(amount)
   }
 
-  const orderTypeHeaders = computed(() => [
-    { title: t('order.order_type'), key: 'type' },
-    { title: t('reports.overview.kpi_orders'), key: 'orders' },
-    { title: t('reports.sales.kpi_gross'), key: 'amount' }
-  ])
-  const sourceHeaders = computed(() => [
-    { title: t('reports.sales.by_source_title'), key: 'source' },
-    { title: t('reports.overview.kpi_orders'), key: 'orders' },
-    { title: t('reports.sales.kpi_gross'), key: 'amount' }
-  ])
-  const branchHeaders = computed(() => [
-    { title: t('reports.sales.by_branch_title'), key: 'branch' },
-    { title: t('reports.overview.kpi_orders'), key: 'orders' },
-    { title: t('reports.sales.kpi_gross'), key: 'amount' }
-  ])
+  // Client-side pct — unlike Overview's order_types/payments (which the
+  // backend already annotates with pct), by_order_type/by_source/by_branch
+  // only carry raw amounts, so the share-of-section-total is derived here.
+  function withPct(rows) {
+    const total = rows.reduce((sum, r) => sum + r.amount, 0)
+    return rows.map(r => ({ ...r, pct: total > 0 ? Math.round((r.amount / total) * 100) : 0 }))
+  }
+
   const feedHeaders = computed(() => [
     { title: t('form.date'), key: 'date' },
     { title: t('form.status'), key: 'type' },

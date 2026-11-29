@@ -3601,13 +3601,18 @@
     "subtitle": "Browse and filter every order placed through the POS.",
     "stats": {
       "total_orders": "Total Orders",
-      "total_revenue": "Total Revenue"
+      "total_revenue": "Total Revenue",
+      "avg_order": "Average Order"
     },
     "filters": {
       "status": "Status",
       "order_type": "Order Type",
       "date_from": "From",
-      "date_to": "To"
+      "date_to": "To",
+      "branch": "Branch",
+      "clear": "Clear Filters",
+      "all_branches": "All Branches",
+      "date_range": "Date Range"
     },
     "walk_in": "Walk-in Customer",
     "empty": "No orders found.",
@@ -3618,12 +3623,25 @@
       "items": "Items",
       "total": "Total",
       "payment": "Payment",
-      "status": "Status"
+      "status": "Status",
+      "branch": "Branch"
     },
     "detail": {
       "status": "Status",
       "table": "Table",
-      "total": "Total"
+      "total": "Total",
+      "order_type": "Order Type",
+      "customer": "Customer",
+      "branch": "Branch",
+      "cashier": "Cashier",
+      "date": "Date",
+      "subtotal": "Subtotal",
+      "discount": "Discount",
+      "tax": "Tax",
+      "service_charge": "Service Charge",
+      "payment_method": "Payment Method",
+      "cash_tendered": "Cash Tendered",
+      "change_given": "Change Given"
     },
     "status": {
       "draft": "Draft",

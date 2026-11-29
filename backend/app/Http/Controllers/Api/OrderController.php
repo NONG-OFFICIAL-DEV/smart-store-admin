@@ -244,6 +244,7 @@ class OrderController extends Controller
             'payments',
             'cashier.user',
             'branch',
+            'customer',
         ])
             ->where(function ($q) use ($identifier) {
                 // Postgres type-checks both sides of OR regardless of which
