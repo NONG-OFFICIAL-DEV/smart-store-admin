@@ -7,6 +7,7 @@ use App\Http\Requests\StoreCategoryRequest;
 use App\Http\Requests\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
+use App\Models\CategoryTemplate;
 use App\Models\Menu;
 use App\Services\CategoryService;
 use App\Traits\ApiResponse;
@@ -40,31 +41,35 @@ class CategoryController extends Controller
 
     public function store(StoreCategoryRequest $request): JsonResponse
     {
-        $validated = $request->validated();
-        $tenantIds = $validated['tenant_ids'] ?? [];
-        $businessTypeIds = $validated['business_type_ids'] ?? [];
-        unset($validated['tenant_ids'], $validated['business_type_ids']);
-
-        $category = $this->categories->create($validated, $tenantIds, $businessTypeIds);
+        $category = $this->categories->create($request->validated());
 
         return $this->created(new CategoryResource($category), 'Category created successfully.');
     }
 
     public function show(Category $category): JsonResponse
     {
-        return $this->success(new CategoryResource($category->load(['tenants', 'businessTypes'])->loadCount('products')));
+        return $this->success(new CategoryResource($category->load('template')->loadCount('products')));
     }
 
     public function update(UpdateCategoryRequest $request, Category $category): JsonResponse
     {
-        $validated = $request->validated();
-        $tenantIds = $validated['tenant_ids'] ?? $category->tenants->pluck('id')->all();
-        $businessTypeIds = $validated['business_type_ids'] ?? $category->businessTypes->pluck('id')->all();
-        unset($validated['tenant_ids'], $validated['business_type_ids']);
-
-        $category = $this->categories->update($category, $validated, $tenantIds, $businessTypeIds);
+        $category = $this->categories->update($category, $request->validated());
 
         return $this->success(new CategoryResource($category), 'Category updated successfully.');
+    }
+
+    /**
+     * "+ Add from templates" — copies a platform category_templates row
+     * into the caller's own categories (see CategoryService::
+     * createFromTemplate()). No request body: the template's
+     * name/icon/type come across as-is, editable afterward like any
+     * other category.
+     */
+    public function storeFromTemplate(CategoryTemplate $categoryTemplate): JsonResponse
+    {
+        $category = $this->categories->createFromTemplate($categoryTemplate);
+
+        return $this->created(new CategoryResource($category), 'Category created from template successfully.');
     }
 
     public function destroy(Category $category): JsonResponse

@@ -12,6 +12,7 @@ use App\Repositories\Contracts\CashDrawerRepositoryInterface;
 use App\Repositories\Contracts\CashRegisterRepositoryInterface;
 use App\Repositories\Contracts\CashTransactionRepositoryInterface;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
+use App\Repositories\Contracts\CategoryTemplateRepositoryInterface;
 use App\Repositories\Contracts\CouponRepositoryInterface;
 use App\Repositories\Contracts\CustomerAddressRepositoryInterface;
 use App\Repositories\Contracts\CustomerRepositoryInterface;
@@ -57,6 +58,7 @@ use App\Repositories\Eloquent\CashDrawerRepository;
 use App\Repositories\Eloquent\CashRegisterRepository;
 use App\Repositories\Eloquent\CashTransactionRepository;
 use App\Repositories\Eloquent\CategoryRepository;
+use App\Repositories\Eloquent\CategoryTemplateRepository;
 use App\Repositories\Eloquent\CouponRepository;
 use App\Repositories\Eloquent\CustomerAddressRepository;
 use App\Repositories\Eloquent\CustomerRepository;
@@ -123,6 +125,7 @@ class RepositoryServiceProvider extends ServiceProvider
         FloorPlanRepositoryInterface::class => FloorPlanRepository::class,
         MenuRepositoryInterface::class => MenuRepository::class,
         CategoryRepositoryInterface::class => CategoryRepository::class,
+        CategoryTemplateRepositoryInterface::class => CategoryTemplateRepository::class,
         ModifierGroupRepositoryInterface::class => ModifierGroupRepository::class,
         ModifierOptionRepositoryInterface::class => ModifierOptionRepository::class,
         PromotionRepositoryInterface::class => PromotionRepository::class,

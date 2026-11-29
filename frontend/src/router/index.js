@@ -237,12 +237,11 @@ const routes = [
       {
         path: '/system-categories',
         name: 'SystemCategories',
-        component: () => import('@/views/products/CategoriesTab.vue'),
-        props: { adminMode: true },
-        // Reuses the tenant Catalog hub's Categories tab component in
-        // "admin mode" — every category managed here is system-wide (see
-        // CategoryService), not tied to any one tenant, same shared
-        // system-wide reference data pattern as the permission catalog above.
+        component: () => import('@/views/products/CategoryTemplatesTab.vue'),
+        // Hybrid category model: this manages category_templates (platform
+        // reference data every tenant's own categories get copied FROM at
+        // signup — see TenantService::copyCategoryTemplatesTo()), not the
+        // tenant's own categories table at all anymore.
         meta: { requiresAuth: true, transition: 'fade', superAdminAccessible: true, adminOnly: true }
       },
       {

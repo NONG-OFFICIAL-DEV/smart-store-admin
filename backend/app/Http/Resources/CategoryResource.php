@@ -11,6 +11,8 @@ class CategoryResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
+            'template_id' => $this->template_id,
             'parent_id' => $this->parent_id,
             'name' => $this->name,
             'name_km' => $this->name_km,
@@ -18,21 +20,17 @@ class CategoryResource extends JsonResource
             'image_url' => $this->image_url,
             'icon' => $this->icon,
             'color' => $this->color,
+            'type' => $this->type,
             'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'show_on_pos' => $this->show_on_pos,
             'show_on_emenu' => $this->show_on_emenu,
             'is_lid_exchange' => $this->is_lid_exchange,
-            'is_system' => $this->is_system,
             'products_count' => $this->whenCounted('products'),
-            'tenants' => $this->whenLoaded('tenants', fn () => $this->tenants->map(fn ($t) => [
-                'id' => $t->id,
-                'name' => $t->name,
-            ])),
-            'business_types' => $this->whenLoaded('businessTypes', fn () => $this->businessTypes->map(fn ($b) => [
-                'id' => $b->id,
-                'name' => $b->name,
-            ])),
+            'template' => $this->whenLoaded('template', fn () => $this->template ? [
+                'id' => $this->template->id,
+                'name' => $this->template->name,
+            ] : null),
         ];
     }
 }

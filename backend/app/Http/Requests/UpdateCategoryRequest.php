@@ -27,19 +27,12 @@ class UpdateCategoryRequest extends FormRequest
             'image_url' => ['nullable', 'string'],
             'icon' => ['nullable', 'string', 'max:50'],
             'color' => ['nullable', 'string', 'max:7'],
+            'type' => ['nullable', 'string', 'in:food,drink,dessert,alcohol,other'],
             'sort_order' => ['nullable', 'integer'],
             'is_active' => ['boolean'],
             'show_on_pos' => ['boolean'],
             'show_on_emenu' => ['boolean'],
             'is_lid_exchange' => ['boolean'],
-            // is_system / business_type_ids are only ever honored from a
-            // super-admin caller — CategoryService enforces that, this just
-            // validates shape.
-            'is_system' => ['boolean'],
-            'tenant_ids' => ['nullable', 'array'],
-            'tenant_ids.*' => ['uuid', 'exists:tenants,id'],
-            'business_type_ids' => ['nullable', 'array'],
-            'business_type_ids.*' => ['uuid', 'exists:business_types,id'],
         ];
     }
 
@@ -51,13 +44,11 @@ class UpdateCategoryRequest extends FormRequest
                 return;
             }
 
-            $user = auth()->user();
-            $tenantId = $user?->ownedTenant?->id
-                ?? $user?->staff()->withoutGlobalScopes()->first()?->tenant_id;
             $categoryId = $this->route('category')?->id ?? $this->route('category');
 
-            $exists = Category::whereHas('tenants', fn ($q) => $q->where('tenant_id', $tenantId))
-                ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
+            // TenantScope already restricts this to the caller's own
+            // categories — no need to resolve/filter by tenant_id here.
+            $exists = Category::whereRaw('lower(name) = ?', [mb_strtolower($name)])
                 ->where('id', '!=', $categoryId)
                 ->exists();
 

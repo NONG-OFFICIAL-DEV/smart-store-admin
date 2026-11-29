@@ -25,4 +25,9 @@ class BusinessType extends BaseModel
     {
         return $this->hasMany(Tenant::class);
     }
+
+    public function categoryTemplates()
+    {
+        return $this->belongsToMany(CategoryTemplate::class, 'category_template_business_type');
+    }
 }

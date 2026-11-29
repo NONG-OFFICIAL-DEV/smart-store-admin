@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Http\Resources\PlanResource;
 use App\Models\Branch;
 use App\Models\BranchType;
+use App\Models\Category;
+use App\Models\CategoryTemplate;
 use App\Models\MartPurchaseOrder;
 use App\Models\Order;
 use App\Models\Plan;
@@ -267,8 +269,38 @@ class TenantService extends BaseService
                     ->value('id'),
             ]);
 
+            $this->copyCategoryTemplatesTo($tenant);
+
             return ['tenant_id' => $tenant->id, 'owner_id' => $owner->id];
         });
+    }
+
+    /**
+     * Hybrid category model: a new tenant starts with real COPIES of
+     * every active platform template linked to their business type —
+     * never a shared reference (see Category::template_id, and
+     * CategoryService::createFromTemplate() for the same copy later, on
+     * demand, via "+ Add from templates"). Editing a template afterward
+     * never touches what was copied here.
+     */
+    private function copyCategoryTemplatesTo(Tenant $tenant): void
+    {
+        $templates = CategoryTemplate::where('is_active', true)
+            ->whereHas('businessTypes', fn ($q) => $q->where('business_types.id', $tenant->business_type_id))
+            ->orderBy('sort_order')
+            ->get();
+
+        foreach ($templates as $index => $template) {
+            Category::create([
+                'tenant_id' => $tenant->id,
+                'template_id' => $template->id,
+                'name' => $template->name,
+                'name_km' => $template->name_km,
+                'icon' => $template->icon,
+                'type' => $template->type,
+                'sort_order' => $index + 1,
+            ]);
+        }
     }
 
     /**

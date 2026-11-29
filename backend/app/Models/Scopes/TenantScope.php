@@ -3,7 +3,6 @@
 namespace App\Models\Scopes;
 
 use App\Models\Branch;
-use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
@@ -81,25 +80,16 @@ class TenantScope implements Scope
             // ever sees rows that resolved to their own tenant_id.
             $builder->where("{$table}.tenant_id", $tenantId);
         } elseif ($table === 'categories') {
-            // Categories use a pivot table instead of tenant_id column, and
-            // are visible to a tenant when EITHER (a) explicitly shared with
-            // them via category_tenant — their own custom categories — OR
-            // (b) it's a super-admin-authored system category tagged with
-            // their tenant's own business type (category_business_type),
-            // e.g. a Coffee tenant sees "Beverages" but not a Mart-only
-            // "Grocery" system category.
-            $businessTypeId = Tenant::withoutGlobalScopes()->find($tenantId)?->business_type_id;
-
-            $builder->where(function ($q) use ($tenantId, $businessTypeId) {
-                $q->whereHas('tenants', fn($q2) => $q2->where('tenant_id', $tenantId));
-
-                if ($businessTypeId) {
-                    $q->orWhere(function ($q2) use ($businessTypeId) {
-                        $q2->where('is_system', true)
-                            ->whereHas('businessTypes', fn($q3) => $q3->where('business_types.id', $businessTypeId));
-                    });
-                }
-            });
+            // Hybrid category model: categories is now a genuinely
+            // tenant-owned table (real tenant_id column, backfilled from
+            // the old category_tenant/is_system scheme by the one-time
+            // FixOrphanedCategoryTenants command). A handful of legacy
+            // rows were archived with tenant_id left NULL (no tenant, no
+            // product depended on them) — same reasoning as activity_logs
+            // above, NULL here does NOT mean "shared with everyone", so a
+            // plain equality check (not the generic nullable-tenant_id
+            // fallback below) is deliberate, not an oversight.
+            $builder->where("{$table}.tenant_id", $tenantId);
         } elseif (array_key_exists($table, self::INDIRECT_TENANT_RELATIONS)) {
             $relation = self::INDIRECT_TENANT_RELATIONS[$table];
             $builder->whereHas($relation, fn($q) => $q->where('tenant_id', $tenantId));

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Categories;
 
 use App\Models\Category;
+use App\Models\CategoryTemplate;
 use App\Models\Menu;
 use App\Models\Tenant;
 use App\Models\User;
@@ -12,16 +13,18 @@ use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 /**
- * Covers the Category resource's Repository/Service migration (see
- * .claude/skills/migrate-resource-to-repository). Category has no
- * tenant_id at all — sharing is via the category_tenant pivot — so there's
- * no tenant-isolation test here; the interesting behavior is the
- * sort_order re-balancing logic and the menu_id cleanup (CLAUDE.md
- * documented this as a silent no-op; verified empirically it's actually a
- * hard 500 — Category::$fillable had menu_id and a menu() belongsTo, but
- * the column was never added to the categories table at all). menu_id
- * removed; menus/{menu}/categories, previously a dead route, now resolves
- * through the menu's tenant via category_tenant instead.
+ * Covers the Category resource under the hybrid category model — a
+ * category is now directly owned by exactly one tenant (real tenant_id
+ * column, see FixOrphanedCategoryTenants for the one-time backfill that
+ * replaced the old category_tenant/is_system/category_business_type
+ * scheme). The system/template half of the old model moved to
+ * CategoryTemplate (see CategoryTemplateServiceTest) — this file only
+ * covers tenant-owned category behavior: tenant isolation, sort_order
+ * re-balancing, "+ Add from templates" copy-not-reference, and the
+ * menu_id cleanup (CLAUDE.md documented this as a silent no-op; verified
+ * empirically it's actually a hard 500 — Category::$fillable had menu_id
+ * and a menu() belongsTo, but the column was never added to the
+ * categories table at all).
  */
 class CategoryServiceTest extends TestCase
 {
@@ -47,21 +50,48 @@ class CategoryServiceTest extends TestCase
 
     public function test_setting_menu_id_no_longer_exists_as_a_fillable_field(): void
     {
-        // Previously this attribute was silently dropped from $fillable's
-        // perspective in theory but actually crashed on save with a real
-        // Postgres "column does not exist" error whenever menu_id was
-        // included in mass-assigned data.
         $this->assertNotContains('menu_id', (new Category())->getFillable());
     }
 
-    public function test_create_without_sort_order_appends_to_the_end_of_its_parent(): void
+    public function test_create_assigns_the_callers_own_tenant_id(): void
     {
         [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $first = $service->create(['name' => 'Drinks'], [$tenantA->id]);
-        $second = $service->create(['name' => 'Food'], [$tenantA->id]);
+        $category = $service->create(['name' => 'Drinks']);
+
+        $this->assertSame($tenantA->id, $category->tenant_id);
+    }
+
+    public function test_a_tenant_never_sees_another_tenants_categories(): void
+    {
+        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerB] = $this->makeTenantWithOwner('TenantB');
+        $service = $this->app->make(CategoryService::class);
+
+        Auth::login($ownerA);
+        $service->create(['name' => 'A Category']);
+
+        Auth::login($ownerB);
+        $service->create(['name' => 'B Category']);
+
+        $this->assertCount(1, Category::all());
+        $this->assertSame('B Category', Category::first()->name);
+
+        Auth::login($ownerA);
+        $this->assertCount(1, Category::all());
+        $this->assertSame('A Category', Category::first()->name);
+    }
+
+    public function test_create_without_sort_order_appends_to_the_end_of_its_parent(): void
+    {
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($ownerA);
+        $service = $this->app->make(CategoryService::class);
+
+        $first = $service->create(['name' => 'Drinks']);
+        $second = $service->create(['name' => 'Food']);
 
         $this->assertSame(1, $first->sort_order);
         $this->assertSame(2, $second->sort_order);
@@ -69,15 +99,15 @@ class CategoryServiceTest extends TestCase
 
     public function test_inserting_at_a_specific_position_shifts_later_siblings_down(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $a = $service->create(['name' => 'A', 'sort_order' => 0], [$tenantA->id]);
-        $b = $service->create(['name' => 'B', 'sort_order' => 1], [$tenantA->id]);
+        $a = $service->create(['name' => 'A', 'sort_order' => 0]);
+        $b = $service->create(['name' => 'B', 'sort_order' => 1]);
 
         // Insert C at position 1 — B should shift to 2.
-        $c = $service->create(['name' => 'C', 'sort_order' => 1], [$tenantA->id]);
+        $c = $service->create(['name' => 'C', 'sort_order' => 1]);
 
         $this->assertSame(0, $a->fresh()->sort_order);
         $this->assertSame(1, $c->fresh()->sort_order);
@@ -86,203 +116,57 @@ class CategoryServiceTest extends TestCase
 
     public function test_moving_a_category_later_shifts_the_ones_in_between_back(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $a = $service->create(['name' => 'A', 'sort_order' => 0], [$tenantA->id]);
-        $b = $service->create(['name' => 'B', 'sort_order' => 1], [$tenantA->id]);
-        $c = $service->create(['name' => 'C', 'sort_order' => 2], [$tenantA->id]);
+        $a = $service->create(['name' => 'A', 'sort_order' => 0]);
+        $b = $service->create(['name' => 'B', 'sort_order' => 1]);
+        $c = $service->create(['name' => 'C', 'sort_order' => 2]);
 
         // Move A from 0 to 2 — B and C should each shift back by one:
         // [A=0,B=1,C=2] -> [B=0,C=1,A=2].
-        $service->update($a, ['sort_order' => 2], [$tenantA->id]);
+        $service->update($a, ['sort_order' => 2]);
 
         $this->assertSame(0, $b->fresh()->sort_order);
         $this->assertSame(1, $c->fresh()->sort_order);
         $this->assertSame(2, $a->fresh()->sort_order);
     }
 
-    public function test_tenants_are_synced_on_create_and_update(): void
-    {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
-        Auth::login($ownerA);
-        $service = $this->app->make(CategoryService::class);
-
-        $category = $service->create(['name' => 'Drinks'], [$tenantA->id]);
-        $this->assertCount(1, $category->tenants);
-        $this->assertSame($tenantA->id, $category->tenants->first()->id);
-    }
-
     /**
-     * A tenant's own custom category must never become visible to another
-     * tenant — whatever tenant_ids they submit, create()/update() forces it
-     * back to just themselves. Only a super admin may freely assign
-     * tenant_ids (see test_super_admin_can_freely_assign_tenant_ids below).
+     * The whole point of copying instead of referencing — editing the
+     * platform template afterward must never touch a tenant's
+     * already-copied row.
      */
-    public function test_a_non_super_admin_can_never_share_their_category_with_another_tenant(): void
-    {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
-        [$tenantB] = $this->makeTenantWithOwner('TenantB');
-        Auth::login($ownerA);
-        $service = $this->app->make(CategoryService::class);
-
-        $category = $service->create(['name' => 'Drinks'], [$tenantA->id, $tenantB->id]);
-        $this->assertCount(1, $category->tenants);
-        $this->assertSame($tenantA->id, $category->tenants->first()->id);
-
-        $updated = $service->update($category, [], [$tenantB->id]);
-        $this->assertCount(1, $updated->tenants);
-        $this->assertSame($tenantA->id, $updated->tenants->first()->id);
-    }
-
-    public function test_super_admin_can_freely_assign_tenant_ids(): void
-    {
-        $admin = User::create([
-            'email' => 'admin@example.test',
-            'first_name' => 'Admin',
-            'last_name' => 'User',
-            'is_super_admin' => true,
-        ]);
-        [$tenantA] = $this->makeTenantWithOwner('TenantA');
-        [$tenantB] = $this->makeTenantWithOwner('TenantB');
-        Auth::login($admin);
-        $service = $this->app->make(CategoryService::class);
-
-        $category = $service->create(['name' => 'Drinks'], [$tenantA->id, $tenantB->id]);
-        $this->assertCount(2, $category->tenants);
-    }
-
-    public function test_a_non_super_admin_cannot_create_a_system_category(): void
+    public function test_create_from_template_copies_fields_and_never_gets_overwritten_by_a_template_edit(): void
     {
         [, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        $template = CategoryTemplate::create(['name' => 'Beverages', 'name_km' => 'ភេសជ្ជៈ', 'type' => 'drink']);
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $category = $service->create(
-            ['name' => 'Drinks', 'is_system' => true],
-            [],
-            ['some-business-type-id']
-        );
+        $category = $service->createFromTemplate($template);
 
-        $this->assertFalse($category->is_system);
-        $this->assertCount(0, $category->businessTypes);
+        $this->assertSame('Beverages', $category->name);
+        $this->assertSame('ភេសជ្ជៈ', $category->name_km);
+        $this->assertSame('drink', $category->type);
+        $this->assertSame($template->id, $category->template_id);
+
+        $template->update(['name' => 'Renamed Template']);
+
+        $this->assertSame('Beverages', $category->fresh()->name);
     }
 
-    public function test_a_non_super_admin_cannot_edit_or_delete_a_system_category(): void
-    {
-        $admin = User::create([
-            'email' => 'admin2@example.test',
-            'first_name' => 'Admin',
-            'last_name' => 'User',
-            'is_super_admin' => true,
-        ]);
-        Auth::login($admin);
-        $service = $this->app->make(CategoryService::class);
-        $systemCategory = $service->create(['name' => 'Beverages', 'is_system' => true], []);
-
-        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
-        Auth::login($ownerA);
-
-        try {
-            $service->update($systemCategory, ['name' => 'Hacked'], []);
-            $this->fail('Expected a 403 when a non-super-admin edits a system category.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            $this->assertSame(403, $e->getStatusCode());
-        }
-
-        try {
-            $service->delete($systemCategory);
-            $this->fail('Expected a 403 when a non-super-admin deletes a system category.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            $this->assertSame(403, $e->getStatusCode());
-        }
-    }
-
-    /**
-     * The core payoff of this feature: a super-admin-authored system
-     * category tagged with a business type is visible to every tenant of
-     * that business type (no per-tenant assignment needed), but never to a
-     * tenant of a different business type.
-     */
-    public function test_a_system_category_is_visible_only_to_tenants_of_the_matching_business_type(): void
-    {
-        $restaurantType = \App\Models\BusinessType::firstOrCreate(['code' => 'RESTAURANT'], ['name' => 'Restaurant']);
-        $martType = \App\Models\BusinessType::firstOrCreate(['code' => 'MART'], ['name' => 'Mart']);
-
-        $admin = User::create([
-            'email' => 'admin3@example.test',
-            'first_name' => 'Admin',
-            'last_name' => 'User',
-            'is_super_admin' => true,
-        ]);
-        Auth::login($admin);
-        $service = $this->app->make(CategoryService::class);
-        $service->create(['name' => 'Beverages', 'is_system' => true], [], [$restaurantType->id]);
-
-        [$restaurantTenant, $restaurantOwner] = $this->makeTenantWithOwner('RestaurantTenant');
-        $restaurantTenant->update(['business_type_id' => $restaurantType->id]);
-        [$martTenant, $martOwner] = $this->makeTenantWithOwner('MartTenant');
-        $martTenant->update(['business_type_id' => $martType->id]);
-
-        Auth::login($restaurantOwner);
-        $this->assertCount(1, Category::all());
-
-        Auth::login($martOwner);
-        $this->assertCount(0, Category::all());
-    }
-
-    /**
-     * Covers the super-admin "system categories" page's filter row —
-     * business_type_id and is_system are the only two filters that matter
-     * there (see CategoryRepository::applyFilters()), since a super admin's
-     * list spans every tenant/business type at once.
-     */
-    public function test_list_filters_by_business_type_and_system_scope(): void
-    {
-        $restaurantType = \App\Models\BusinessType::firstOrCreate(['code' => 'RESTAURANT'], ['name' => 'Restaurant']);
-        $martType = \App\Models\BusinessType::firstOrCreate(['code' => 'MART'], ['name' => 'Mart']);
-
-        $admin = User::create([
-            'email' => 'admin4@example.test',
-            'first_name' => 'Admin',
-            'last_name' => 'User',
-            'is_super_admin' => true,
-        ]);
-        Auth::login($admin);
-        $service = $this->app->make(CategoryService::class);
-
-        $service->create(['name' => 'Beverages', 'is_system' => true], [], [$restaurantType->id]);
-        $service->create(['name' => 'Groceries', 'is_system' => true], [], [$martType->id]);
-        [$tenantA] = $this->makeTenantWithOwner('TenantA');
-        $service->create(['name' => 'My Custom', 'is_system' => true], [], []);
-        $service->create(['name' => 'Owner Custom'], [$tenantA->id]);
-
-        $all = $service->list([]);
-        $this->assertSame(4, $all->total());
-
-        $restaurantOnly = $service->list(['business_type_id' => $restaurantType->id]);
-        $this->assertSame(1, $restaurantOnly->total());
-        $this->assertSame('Beverages', $restaurantOnly->items()[0]->name);
-
-        $systemOnly = $service->list(['is_system' => 'true']);
-        $this->assertSame(3, $systemOnly->total());
-
-        $customOnly = $service->list(['is_system' => 'false']);
-        $this->assertSame(1, $customOnly->total());
-        $this->assertSame('Owner Custom', $customOnly->items()[0]->name);
-    }
-
-    public function test_by_menu_returns_categories_shared_with_the_menus_tenant(): void
+    public function test_by_menu_returns_categories_belonging_to_the_menus_tenant(): void
     {
         [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
-        [$tenantB, $ownerB] = $this->makeTenantWithOwner('TenantB');
+        [, $ownerB] = $this->makeTenantWithOwner('TenantB');
 
         $service = $this->app->make(CategoryService::class);
         Auth::login($ownerA);
-        $service->create(['name' => 'A Category'], [$tenantA->id]);
+        $service->create(['name' => 'A Category']);
         Auth::login($ownerB);
-        $service->create(['name' => 'B Category'], [$tenantB->id]);
+        $service->create(['name' => 'B Category']);
         Auth::login($ownerA);
 
         $menu = Menu::create(['tenant_id' => $tenantA->id, 'name' => 'Lunch']);
@@ -294,10 +178,10 @@ class CategoryServiceTest extends TestCase
 
     public function test_delete_goes_through_the_repository(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
-        $category = $service->create(['name' => 'Drinks'], []);
+        $category = $service->create(['name' => 'Drinks']);
 
         $service->delete($category);
         $this->assertNull(Category::find($category->id));
@@ -305,11 +189,11 @@ class CategoryServiceTest extends TestCase
 
     public function test_show_on_pos_and_show_on_emenu_default_to_true(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $category = $service->create(['name' => 'Drinks'], [$tenantA->id]);
+        $category = $service->create(['name' => 'Drinks']);
 
         $this->assertTrue($category->show_on_pos);
         $this->assertTrue($category->show_on_emenu);
@@ -317,13 +201,13 @@ class CategoryServiceTest extends TestCase
 
     public function test_reorder_rewrites_sort_order_to_match_the_given_sequence(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $a = $service->create(['name' => 'A'], [$tenantA->id]);
-        $b = $service->create(['name' => 'B'], [$tenantA->id]);
-        $c = $service->create(['name' => 'C'], [$tenantA->id]);
+        $a = $service->create(['name' => 'A']);
+        $b = $service->create(['name' => 'B']);
+        $c = $service->create(['name' => 'C']);
 
         $service->reorder([$c->id, $a->id, $b->id]);
 
@@ -338,8 +222,8 @@ class CategoryServiceTest extends TestCase
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
 
-        $drinks = $service->create(['name' => 'Drinks'], [$tenantA->id]);
-        $food = $service->create(['name' => 'Food'], [$tenantA->id]);
+        $drinks = $service->create(['name' => 'Drinks']);
+        $food = $service->create(['name' => 'Food']);
 
         $product = \App\Models\Product::create([
             'tenant_id' => $tenantA->id,
@@ -356,10 +240,10 @@ class CategoryServiceTest extends TestCase
 
     public function test_delete_with_reassignment_rejects_reassigning_to_itself(): void
     {
-        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        [, $ownerA] = $this->makeTenantWithOwner('TenantA');
         Auth::login($ownerA);
         $service = $this->app->make(CategoryService::class);
-        $drinks = $service->create(['name' => 'Drinks'], [$tenantA->id]);
+        $drinks = $service->create(['name' => 'Drinks']);
 
         try {
             $service->deleteWithReassignment($drinks, $drinks->id);

@@ -1,26 +1,6 @@
 <template>
   <div>
-    <AppToolbar
-      v-if="adminMode"
-      :title="t('categories.tab.admin_title')"
-      :subtitle="t('categories.tab.admin_subtitle')"
-      class="mb-4"
-    >
-      <template #actions>
-        <v-btn
-          color="primary"
-          variant="flat"
-          rounded="lg"
-          class="text-none"
-          prepend-icon="mdi-plus"
-          @click="openCreate"
-        >
-          {{ t('categories.tab.add_category') }}
-        </v-btn>
-      </template>
-    </AppToolbar>
-
-    <div v-else class="d-flex align-center justify-end flex-wrap ga-2 mb-4">
+    <div class="d-flex align-center justify-end flex-wrap ga-2 mb-4">
       <v-btn
         :color="reorderMode ? 'primary' : 'default'"
         :variant="reorderMode ? 'flat' : 'outlined'"
@@ -36,6 +16,15 @@
         }}
       </v-btn>
       <v-btn
+        variant="outlined"
+        rounded="lg"
+        class="text-none"
+        prepend-icon="mdi-content-copy"
+        @click="openFromTemplates"
+      >
+        {{ t('categories.tab.add_from_templates') }}
+      </v-btn>
+      <v-btn
         color="primary"
         variant="flat"
         rounded="lg"
@@ -47,46 +36,10 @@
       </v-btn>
     </div>
 
-    <!-- Admin-only filters — a super admin's list spans every tenant and
-         business type at once, so narrowing it down matters here in a way
-         it never does for one tenant's own (already homogeneous) list. -->
-    <v-row v-if="adminMode" density="compact" class="mb-2">
-      <v-col cols="12" sm="5" md="4">
-        <v-select
-          v-model="businessTypeFilter"
-          :items="businessTypeStore.businessTypes"
-          item-title="name"
-          item-value="id"
-          :label="t('categories.tab.filter_business_type')"
-          variant="outlined"
-          density="compact"
-          rounded="lg"
-          clearable
-          hide-details
-        />
-      </v-col>
-      <v-col cols="12" sm="7" md="8">
-        <v-btn-toggle
-          v-model="scopeFilter"
-          color="primary"
-          variant="outlined"
-          rounded="lg"
-          density="comfortable"
-          mandatory
-        >
-          <v-btn value="" class="text-none">{{ t('categories.tab.filter_scope_all') }}</v-btn>
-          <v-btn value="true" class="text-none">{{ t('categories.tab.filter_scope_system') }}</v-btn>
-          <v-btn value="false" class="text-none">{{ t('categories.tab.filter_scope_custom') }}</v-btn>
-        </v-btn-toggle>
-      </v-col>
-    </v-row>
-
     <!-- Drag-reorder — toggled explicitly, same pattern as the Products
          tab's own reorder mode: a full, unpaginated, sort_order-sorted list
-         swapped in for AppTable's paginated/searchable view. Admin mode
-         never offers this — its list mixes rows from every tenant, which
-         has no single meaningful order. -->
-    <v-card v-if="reorderMode && !adminMode" rounded="lg" elevation="0" border class="pa-4">
+         swapped in for AppTable's paginated/searchable view. -->
+    <v-card v-if="reorderMode" rounded="lg" elevation="0" border class="pa-4">
       <v-alert
         type="info"
         variant="tonal"
@@ -147,7 +100,6 @@
         ref="tableRef"
         :headers="headers"
         :fetch-fn="fetchCategoriesForTable"
-        :filters="adminFilters"
         :show-search="true"
         :item-label="t('categories.title')"
       >
@@ -157,33 +109,20 @@
             <div v-if="item.name_km" class="text-body-small text-medium-emphasis">
               {{ item.name_km }}
             </div>
-            <div v-if="adminMode" class="d-flex align-center flex-wrap ga-1 mt-1">
-              <v-chip v-if="item.is_system" size="x-small" variant="tonal" color="primary" prepend-icon="mdi-shield-star-outline">
-                {{ t('categories.system_badge') }}
-              </v-chip>
-              <v-chip v-else size="x-small" variant="tonal">{{ t('categories.custom_badge') }}</v-chip>
-              <v-chip v-for="bt in item.business_types" :key="bt.id" size="x-small" variant="tonal">
-                {{ bt.name }}
-              </v-chip>
-              <v-chip v-if="!item.is_system && item.tenants?.length" size="x-small" variant="outlined" prepend-icon="mdi-store-outline">
-                {{ t('categories.tab.owned_by', { name: item.tenants[0].name }) }}
-              </v-chip>
-            </div>
+            <v-chip v-if="item.template_id" size="x-small" variant="tonal" prepend-icon="mdi-content-copy" class="mt-1">
+              {{ t('categories.tab.from_template_badge') }}
+            </v-chip>
           </div>
         </template>
 
         <template #item.products_count="{ item }">
           <a
-            v-if="!adminMode"
             href="#"
             class="text-primary text-decoration-none products-link"
             @click.prevent="$emit('view-products', item.id)"
           >
             {{ t('categories.tab.products_count', item.products_count ?? 0) }}
           </a>
-          <span v-else class="text-medium-emphasis">
-            {{ t('categories.tab.products_count', item.products_count ?? 0) }}
-          </span>
         </template>
 
         <template #item.show_on_pos="{ item }">
@@ -249,9 +188,57 @@
       v-model="drawerOpen"
       :category="selectedCategory"
       :loading="saving"
-      :admin-mode="adminMode"
       @saved="handleSaved"
     />
+
+    <!-- "+ Add from templates" — browse platform category_templates
+         (filtered to this tenant's own business type) and copy one in as
+         a real, independent category row (see CategoryService::
+         createFromTemplate()). -->
+    <v-dialog v-model="fromTemplatesOpen" max-width="480">
+      <v-card rounded="lg">
+        <v-card-title class="text-body-large font-weight-bold">
+          {{ t('categories.from_templates.title') }}
+        </v-card-title>
+        <v-card-subtitle>{{ t('categories.from_templates.subtitle') }}</v-card-subtitle>
+        <v-card-text>
+          <v-progress-linear v-if="templatesLoading" indeterminate class="mb-3" />
+          <div v-else-if="!availableTemplates.length" class="text-center py-6 text-medium-emphasis">
+            {{ t('categories.from_templates.empty') }}
+          </div>
+          <v-list v-else density="comfortable">
+            <v-list-item
+              v-for="template in availableTemplates"
+              :key="template.id"
+              :title="template.name"
+              :subtitle="template.name_km"
+            >
+              <template #prepend>
+                <v-icon :icon="template.icon || 'mdi-shape-outline'" class="me-3" />
+              </template>
+              <template #append>
+                <v-btn
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  class="text-none"
+                  :loading="addingTemplateId === template.id"
+                  @click="addFromTemplate(template)"
+                >
+                  {{ t('categories.from_templates.add') }}
+                </v-btn>
+              </template>
+            </v-list-item>
+          </v-list>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" class="text-none" @click="fromTemplatesOpen = false">
+            {{ t('btn.close') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- Delete with no products is a plain confirm() (see openDeleteFlow);
          this dialog only ever opens for the has-products case, where a
@@ -305,36 +292,21 @@
 <script setup>
   import { ref, computed, onMounted } from 'vue'
   import { useI18n } from 'vue-i18n'
-  import { AppTable, useAppUtils, AppToolbar } from '@nong-official-dev/core'
+  import { AppTable, useAppUtils } from '@nong-official-dev/core'
   import draggable from 'vuedraggable'
   import { useCategoryStore } from '@/stores/categoryStore'
-  import { useBusinessTypeStore } from '@/stores/businessTypeStore'
-  import { getAllCategoriesApi } from '@/api/categoryService'
+  import { useAuthStore } from '@/stores/authStore'
+  import { getAllCategoriesApi, getAllCategoryTemplatesApi } from '@/api/categoryService'
   import CategoryDrawer from '@/components/products/CategoryDrawer.vue'
 
   const { t } = useI18n()
   const { notif, confirm } = useAppUtils()
   const categoryStore = useCategoryStore()
-  const businessTypeStore = useBusinessTypeStore()
-
-  const props = defineProps({
-    // Only true on the super-admin "system categories" page (see router)
-    // — see CategoryDrawer.vue for the matching admin-only fields.
-    adminMode: { type: Boolean, default: false }
-  })
+  const authStore = useAuthStore()
 
   defineEmits(['view-products'])
 
   const tableRef = ref(null)
-
-  // ── Admin-only filters ───────────────────────────────────────────────────
-  const businessTypeFilter = ref(null)
-  const scopeFilter = ref('')
-  const adminFilters = computed(() =>
-    props.adminMode
-      ? { business_type_id: businessTypeFilter.value || undefined, is_system: scopeFilter.value || undefined }
-      : {}
-  )
 
   const headers = [
     { title: t('categories.tab.header_name'), key: 'name', sortable: true },
@@ -552,11 +524,42 @@
     notif(t('messages.deleted_success'), { type: 'success' })
   }
 
+  // ── "+ Add from templates" ───────────────────────────────────────────────
+  const fromTemplatesOpen = ref(false)
+  const availableTemplates = ref([])
+  const templatesLoading = ref(false)
+  const addingTemplateId = ref(null)
+
+  async function openFromTemplates() {
+    fromTemplatesOpen.value = true
+    templatesLoading.value = true
+    try {
+      const { data } = await getAllCategoryTemplatesApi({
+        perPage: -1,
+        business_type_id: authStore.business_type_id || undefined
+      })
+      availableTemplates.value = data.data
+    } finally {
+      templatesLoading.value = false
+    }
+  }
+
+  async function addFromTemplate(template) {
+    addingTemplateId.value = template.id
+    try {
+      await categoryStore.createCategoryFromTemplate(template.id)
+      tableRef.value?.refresh()
+      await loadAllCategories()
+      notif(t('categories.from_templates.added'), { type: 'success' })
+    } catch {
+      notif(t('categories.from_templates.add_failed'), { type: 'error' })
+    } finally {
+      addingTemplateId.value = null
+    }
+  }
+
   onMounted(() => {
     loadAllCategories()
-    if (props.adminMode && !businessTypeStore.businessTypes.length) {
-      businessTypeStore.fetchBusinessTypes()
-    }
   })
 </script>
 

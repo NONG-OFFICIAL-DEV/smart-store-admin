@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\ShiftController;
 // ── Menu & Products ────────────────────────────────────────────────────────
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\CategoryTemplateController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductVariantController;
 use App\Http\Controllers\Api\ModifierGroupController;
@@ -219,6 +220,12 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
             Route::get('/', [EmenuSettingController::class, 'show']);
             Route::put('/', [EmenuSettingController::class, 'update']);
         });
+
+        // Category templates (hybrid category model) — index/show are
+        // also reachable by any tenant outside this superadmin block
+        // (see below), so a tenant can browse "+ Add from templates".
+        Route::apiResource('category-templates', CategoryTemplateController::class)
+            ->except(['index', 'show']);
     });
 
     // Tenant's own billing read — stays open to any authenticated tenant user
@@ -244,6 +251,12 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
     Route::get('/business-types', [BusinessTypeController::class, 'index']);
     Route::get('/business-types/{business_type}', [BusinessTypeController::class, 'show']);
     Route::get('/business-types/{business_type}/branch-types', [BusinessTypeController::class, 'branchTypes']);
+
+    // Category templates — read-only here (reference/catalog data, same
+    // as business types above); creating/editing templates is
+    // superadmin-only (see the apiResource above).
+    Route::get('/category-templates', [CategoryTemplateController::class, 'index']);
+    Route::get('/category-templates/{category_template}', [CategoryTemplateController::class, 'show']);
 
     // ── Branches ──────────────────────────────────────────────────────────────
     // Pre-existing finer-grained codes (view/delete) honored here instead of
@@ -333,6 +346,7 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
         Route::post('categories/reorder', [CategoryController::class, 'reorder']);
         Route::apiResource('categories', CategoryController::class);
         Route::post('categories/{category}/delete-with-reassignment', [CategoryController::class, 'destroyWithReassignment']);
+        Route::post('categories/from-template/{category_template}', [CategoryController::class, 'storeFromTemplate']);
     });
     Route::prefix('categories/{category}')->group(function () {
         Route::get('products', [ProductController::class, 'byCategory']);

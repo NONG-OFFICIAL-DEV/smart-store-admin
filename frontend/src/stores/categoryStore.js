@@ -6,7 +6,8 @@ import {
   updateCategoryApi,
   deleteCategoryApi,
   reorderCategoriesApi,
-  deleteCategoryWithReassignmentApi
+  deleteCategoryWithReassignmentApi,
+  createCategoryFromTemplateApi
 } from '../api/categoryService'
 
 export const useCategoryStore = defineStore('category', {
@@ -52,6 +53,10 @@ export const useCategoryStore = defineStore('category', {
     async deleteCategoryWithReassignment(id, reassignTo) {
       await deleteCategoryWithReassignmentApi(id, reassignTo)
       this.categories = this.categories.filter(item => item.id !== id)
+    },
+    async createCategoryFromTemplate(templateId) {
+      const res = await createCategoryFromTemplateApi(templateId)
+      return res
     }
   }
 })

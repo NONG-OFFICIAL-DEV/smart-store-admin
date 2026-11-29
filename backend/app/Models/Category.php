@@ -14,9 +14,20 @@ class Category extends BaseModel
     // fillable field + belongsTo relation referencing a column that was
     // never added to the categories table. Verified empirically: setting
     // it doesn't silently no-op as previously believed, it throws a real
-    // Postgres "column does not exist" QueryException. category_tenant is
-    // the actual, working tenant-linkage mechanism (see tenants() below).
+    // Postgres "column does not exist" QueryException.
+    //
+    // Hybrid category model: tenant_id is now a REAL column — a category
+    // is directly owned by one tenant (see FixOrphanedCategoryTenants,
+    // the one-time command that backfilled this from the old
+    // category_tenant/is_system scheme). template_id is only a breadcrumb
+    // back to the category_templates row a tenant's copy came from, if
+    // any. `is_system`/the `tenants()` relation below are the old
+    // scheme's leftovers — no longer written by CategoryService, kept
+    // here only because the category_tenant table/is_system column still
+    // physically exist (scheduled for manual removal separately).
     protected $fillable = [
+        'tenant_id',
+        'template_id',
         'parent_id',
         'name',
         'name_km',
@@ -24,6 +35,8 @@ class Category extends BaseModel
         'image_url',
         'icon',
         'color',
+        // food | drink | dessert | alcohol | other
+        'type',
         'sort_order',
         'is_active',
         'show_on_pos',
@@ -67,17 +80,19 @@ class Category extends BaseModel
         return $this->hasMany(Product::class)->orderBy('sort_order');
     }
 
-    // ─── Relationships ────────────────────────────────────────────────────────
+    public function tenant()
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function template()
+    {
+        return $this->belongsTo(CategoryTemplate::class, 'template_id');
+    }
+
+    // ─── Old scheme's leftovers — see the class doc-comment above ──────────
     public function tenants()
     {
         return $this->belongsToMany(Tenant::class, 'category_tenant');
-    }
-
-    // System categories (is_system = true) are shared with every tenant of
-    // a matching business type instead of being linked tenant-by-tenant —
-    // see TenantScope's 'categories' branch for how this is applied.
-    public function businessTypes()
-    {
-        return $this->belongsToMany(BusinessType::class, 'category_business_type');
     }
 }

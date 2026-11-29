@@ -3,11 +3,11 @@
 namespace App\Services;
 
 use App\Models\Category;
+use App\Models\CategoryTemplate;
 use App\Models\Menu;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 class CategoryService extends BaseService
@@ -23,68 +23,66 @@ class CategoryService extends BaseService
     }
 
     /**
-     * Categories have no tenant_id at all (see CLAUDE.md) — sharing is via
-     * the category_tenant pivot, kept in sync with $tenantIds on every
-     * write, matching the old controller's ->sync() call exactly.
-     *
-     * A non-super-admin can only ever create their OWN custom category —
-     * never system-wide (is_system/business_type_ids are super-admin-only
-     * levers) and never shared with any tenant but themselves, regardless
-     * of what the request body actually contained.
+     * Hybrid category model: a category is directly owned by exactly one
+     * tenant (real tenant_id column) — always the caller's own, never
+     * accepted from the request body, same reasoning every other
+     * tenant-owned resource in this app follows (Order, Product, etc.).
      */
-    public function create(array $data, array $tenantIds, array $businessTypeIds = []): Category
+    public function create(array $data): Category
     {
-        $user = auth()->user();
-
-        if (!$user->is_super_admin) {
-            $data['is_system'] = false;
-            $businessTypeIds = [];
-            $tenantIds = array_filter([$this->currentTenantId($user)]);
+        $tenantId = $this->currentTenantId(auth()->user());
+        if (!$tenantId) {
+            abort(422, 'Could not resolve a tenant for this category.');
         }
 
+        $data['tenant_id'] = $tenantId;
         $data['sort_order'] = $this->resolveInsertOrder($data);
 
-        return DB::transaction(function () use ($data, $tenantIds, $businessTypeIds) {
-            $category = $this->repository->create($data);
-            $category->tenants()->sync($tenantIds);
-            $category->businessTypes()->sync($businessTypeIds);
+        $category = $this->repository->create($data);
 
-            return $category->load(['tenants', 'businessTypes'])->loadCount('products');
-        });
+        return $category->load('template')->loadCount('products');
     }
 
-    public function update(Category $category, array $data, array $tenantIds, array $businessTypeIds = []): Category
+    public function update(Category $category, array $data): Category
     {
-        $user = auth()->user();
+        $this->resolveUpdateOrder($category, $data);
 
-        if ($category->is_system && !$user->is_super_admin) {
-            abort(403, 'Only a super admin can modify a system category.');
-        }
+        $category = $this->repository->update($category, $data);
 
-        if (!$user->is_super_admin) {
-            unset($data['is_system']);
-            $businessTypeIds = $category->businessTypes->pluck('id')->all();
-            $tenantIds = array_filter([$this->currentTenantId($user)]);
-        }
-
-        return DB::transaction(function () use ($category, $data, $tenantIds, $businessTypeIds) {
-            $this->resolveUpdateOrder($category, $data);
-
-            $category = $this->repository->update($category, $data);
-            $category->tenants()->sync($tenantIds);
-            $category->businessTypes()->sync($businessTypeIds);
-
-            return $category->load(['tenants', 'businessTypes'])->loadCount('products');
-        });
+        return $category->load('template')->loadCount('products');
     }
 
     public function delete(Category $category): bool
     {
-        if ($category->is_system && !auth()->user()->is_super_admin) {
-            abort(403, 'Only a super admin can delete a system category.');
+        return $this->repository->delete($category);
+    }
+
+    /**
+     * "+ Add from templates" — a REAL copy (new row, this tenant's own
+     * tenant_id), never a reference to the template. Editing the template
+     * afterward never touches this row; template_id is only a breadcrumb
+     * back to where it came from.
+     */
+    public function createFromTemplate(CategoryTemplate $template): Category
+    {
+        $tenantId = $this->currentTenantId(auth()->user());
+        if (!$tenantId) {
+            abort(422, 'Could not resolve a tenant for this category.');
         }
 
-        return $this->repository->delete($category);
+        $data = [
+            'tenant_id' => $tenantId,
+            'template_id' => $template->id,
+            'name' => $template->name,
+            'name_km' => $template->name_km,
+            'icon' => $template->icon,
+            'type' => $template->type,
+        ];
+        $data['sort_order'] = $this->resolveInsertOrder($data);
+
+        $category = $this->repository->create($data);
+
+        return $category->load('template')->loadCount('products');
     }
 
     /**
@@ -110,10 +108,6 @@ class CategoryService extends BaseService
      */
     public function deleteWithReassignment(Category $category, string $reassignToId): bool
     {
-        if ($category->is_system && !auth()->user()->is_super_admin) {
-            abort(403, 'Only a super admin can delete a system category.');
-        }
-
         if ($reassignToId === $category->id) {
             abort(422, 'Cannot reassign a category\'s products to itself.');
         }
@@ -136,13 +130,12 @@ class CategoryService extends BaseService
     /**
      * Categories relevant to this menu's tenant — categories have no
      * direct menu relationship (see CLAUDE.md: the menu_id column/relation
-     * on Category never existed at the DB level; category_tenant is the
-     * real, working link), so this reinterprets the route through the
-     * menu's own tenant rather than leaving it a guaranteed 500.
+     * on Category never existed at the DB level), so this reinterprets the
+     * route through the menu's own tenant_id directly.
      */
-    public function byMenu(Menu $menu): Collection
+    public function byMenu(Menu $menu)
     {
-        return Category::whereHas('tenants', fn ($q) => $q->where('tenant_id', $menu->tenant_id))
+        return Category::where('tenant_id', $menu->tenant_id)
             ->orderBy('sort_order')
             ->get();
     }

@@ -4,6 +4,8 @@ namespace Tests\Feature\Auth;
 
 use App\Models\Branch;
 use App\Models\BusinessType;
+use App\Models\Category;
+use App\Models\CategoryTemplate;
 use App\Models\Plan;
 use App\Models\PlanBillingCycle;
 use App\Models\RefreshToken;
@@ -87,6 +89,35 @@ class RegisterServiceTest extends TestCase
         // unlike an admin-created tenant, there's no reason to force a
         // change on first login.
         $this->assertFalse($owner->must_change_password);
+    }
+
+    public function test_signup_copies_matching_category_templates_as_real_tenant_owned_rows(): void
+    {
+        $this->seedFreePlan();
+        $payload = $this->validPayload();
+        $businessTypeId = $payload['business_type_id'];
+        $otherBusinessType = BusinessType::create(['code' => 'restaurant', 'name' => 'Restaurant']);
+
+        $matching = CategoryTemplate::create(['name' => 'Groceries', 'type' => 'food']);
+        $matching->businessTypes()->sync([$businessTypeId]);
+
+        $nonMatching = CategoryTemplate::create(['name' => 'Beverages', 'type' => 'drink']);
+        $nonMatching->businessTypes()->sync([$otherBusinessType->id]);
+
+        $inactive = CategoryTemplate::create(['name' => 'Discontinued', 'is_active' => false]);
+        $inactive->businessTypes()->sync([$businessTypeId]);
+
+        $service = $this->app->make(TenantService::class);
+        $result = $service->registerSelfService($payload, null, Request::create('/business-register'));
+
+        $categories = Category::where('tenant_id', $result['tenant_id'])->get();
+        $this->assertCount(1, $categories);
+        $this->assertSame('Groceries', $categories->first()->name);
+        $this->assertSame($matching->id, $categories->first()->template_id);
+
+        // A later template edit must never touch what was already copied.
+        $matching->update(['name' => 'Renamed After Signup']);
+        $this->assertSame('Groceries', $categories->first()->fresh()->name);
     }
 
     public function test_registration_fails_cleanly_when_no_free_plan_is_seeded(): void
