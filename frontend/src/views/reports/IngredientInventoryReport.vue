@@ -137,11 +137,14 @@
         <!-- ── LOW STOCK ── -->
         <v-tabs-window-item value="low_stock">
           <div class="pa-4">
-            <v-data-table
-              :headers="lowStockHeaders"
+            <ReportTable
               :items="report.low_stock ?? []"
+              :headers="lowStockHeaders"
               :loading="loading"
+              :show-search="false"
               item-value="id"
+              empty-icon="mdi-check-circle-outline"
+              :empty-text="t('ingredient_inventory_report.overview.all_stocked')"
             >
               <template #item.name="{ item }">{{ item.ingredient?.name }}</template>
               <template #item.unit="{ item }">{{ item.ingredient?.unit }}</template>
@@ -151,15 +154,7 @@
                 </v-chip>
               </template>
               <template #item.reorder_point="{ item }">{{ item.ingredient?.reorder_point ?? '—' }}</template>
-              <template #no-data>
-                <div class="d-flex flex-column align-center justify-center pa-10" style="gap: 8px">
-                  <v-icon icon="mdi-check-circle-outline" size="44" color="grey-lighten-1" />
-                  <div class="text-body-medium text-medium-emphasis">
-                    {{ t('ingredient_inventory_report.overview.all_stocked') }}
-                  </div>
-                </div>
-              </template>
-            </v-data-table>
+            </ReportTable>
           </div>
         </v-tabs-window-item>
 
@@ -195,8 +190,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBranchStore } from '@/stores/branchStore'
 import { useAppUtils } from '@/composables/useAppUtils'
-import api from '@/api/api'
+import { useReportPeriod } from '@/composables/useReportPeriod'
+import { getIngredientInventoryReportApi } from '@/api/reportService'
 import BranchFilterBar from '@/components/common/BranchFilterBar.vue'
+import ReportTable from '@/components/reports/ReportTable.vue'
 
 const { t } = useI18n()
 const branchStore = useBranchStore()
@@ -204,9 +201,6 @@ const { notif } = useAppUtils()
 
 const loading = ref(false)
 const activeTab = ref('overview')
-const period = ref('month')
-const dateFrom = ref('')
-const dateTo = ref('')
 const branchId = ref(null)
 
 const report = ref({
@@ -227,47 +221,13 @@ const movementEntries = computed(() =>
   Object.entries(report.value.movement_summary ?? {}).map(([type, quantity]) => ({ type, quantity }))
 )
 
-const periodDates = p => {
-  const now = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  if (p === 'today') { const d = ymd(now); return { from: d, to: d } }
-  if (p === 'week') { const m = new Date(now); m.setDate(now.getDate() - now.getDay() + 1); return { from: ymd(m), to: ymd(now) } }
-  if (p === 'month') { return { from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, to: ymd(now) } }
-  if (p === 'last_month') {
-    const f = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-    const l = new Date(now.getFullYear(), now.getMonth(), 0)
-    return { from: ymd(f), to: ymd(l) }
-  }
-  return { from: '', to: '' }
-}
-
-const onPeriodChange = p => {
-  period.value = p
-  if (p !== 'custom') {
-    const d = periodDates(p)
-    dateFrom.value = d.from
-    dateTo.value = d.to
-  }
-  load()
-}
-
-const onDateChange = ({ from, to }) => {
-  dateFrom.value = from
-  dateTo.value = to
-  period.value = 'custom'
-  if (from && to) load()
-}
-
-const load = async () => {
+async function load() {
   loading.value = true
   try {
-    const res = await api.get('v1/reports/inventory', {
-      params: {
-        branch_id: branchId.value ?? undefined,
-        date_from: dateFrom.value || undefined,
-        date_to: dateTo.value || undefined
-      }
+    const res = await getIngredientInventoryReportApi({
+      branch_id: branchId.value ?? undefined,
+      date_from: dateFrom.value || undefined,
+      date_to: dateTo.value || undefined
     })
     report.value = res.data.data
   } catch {
@@ -277,11 +237,10 @@ const load = async () => {
   }
 }
 
+const { period, dateFrom, dateTo, onPeriodChange, onDateChange } = useReportPeriod(load, 'month')
+
 onMounted(async () => {
   await branchStore.fetchBranches()
-  const d = periodDates(period.value)
-  dateFrom.value = d.from
-  dateTo.value = d.to
   load()
 })
 </script>

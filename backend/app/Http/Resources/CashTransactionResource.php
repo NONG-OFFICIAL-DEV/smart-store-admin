@@ -15,6 +15,7 @@ class CashTransactionResource extends JsonResource
             'staff_id' => $this->staff_id,
             'type' => $this->type,
             'amount' => $this->amount,
+            'currency' => $this->currency,
             'reason' => $this->reason,
             'created_at' => $this->created_at?->toIso8601String(),
         ];

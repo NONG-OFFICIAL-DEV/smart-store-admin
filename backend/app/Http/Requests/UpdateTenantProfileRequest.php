@@ -75,6 +75,10 @@ class UpdateTenantProfileRequest extends FormRequest
             // displayed KHR amounts to.
             'pos_settings.khr_exchange_rate' => 'nullable|numeric|min:0.01',
             'pos_settings.khr_rounding' => 'nullable|in:100,500,1000',
+            // POS Reports page's Shift & cash drawer tab — a closed
+            // shift's cash variance beyond this (in riel) is flagged
+            // "needs review" until an owner acknowledges it.
+            'pos_settings.cash_shortage_threshold_khr' => 'nullable|numeric|min:0',
             'pos_settings.pay_later_enabled' => 'boolean',
             // Food POS's mobile e-menu orders carousel toggle + its sound.
             'pos_settings.show_mobile_menu_orders' => 'boolean',

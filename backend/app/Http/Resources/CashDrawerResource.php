@@ -25,11 +25,17 @@ class CashDrawerResource extends JsonResource
                     ? trim($this->staff->user->first_name.' '.$this->staff->user->last_name)
                     : null),
             'opening_float' => $this->opening_float,
+            'opening_float_khr' => $this->opening_float_khr,
             'expected_cash' => $this->expected_cash,
+            'expected_cash_khr' => $this->expected_cash_khr,
             'actual_cash' => $this->actual_cash,
+            'actual_cash_khr' => $this->actual_cash_khr,
             'variance' => $this->variance,
+            'variance_khr' => $this->variance_khr,
             'opened_at' => $this->opened_at,
             'closed_at' => $this->closed_at,
+            'reviewed_at' => $this->reviewed_at,
+            'reviewed_by' => $this->reviewed_by,
             'notes' => $this->notes,
         ];
     }

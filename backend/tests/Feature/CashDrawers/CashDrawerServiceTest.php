@@ -111,7 +111,7 @@ class CashDrawerServiceTest extends TestCase
             'amount' => 999, 'status' => 'completed', 'paid_at' => now(),
         ]);
 
-        $closed = $service->close($drawer, 150, 'End of shift');
+        $closed = $service->close($drawer, 150, 0, 'End of shift');
 
         $this->assertSame('150.00', $closed->expected_cash);
         $this->assertSame('150.00', $closed->actual_cash);
@@ -195,7 +195,7 @@ class CashDrawerServiceTest extends TestCase
 
         $service = $this->app->make(CashDrawerService::class);
         $drawer = $service->open(['branch_id' => $branch->id, 'staff_id' => $staff->id, 'opening_float' => 100]);
-        $service->close($drawer, 100, null);
+        $service->close($drawer, 100, 0, null);
 
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         $service->cashIn($drawer, 10, 'Too late', $staff);
@@ -243,7 +243,7 @@ class CashDrawerServiceTest extends TestCase
         // 100 (opening) + 250 (cash sales) + 20 (cash in) - 30 (cash out) - 10 (cash refund) = 330
         $this->assertSame(330.0, $status['expected_cash']);
 
-        $closed = $service->close($drawer, 330, null);
+        $closed = $service->close($drawer, 330, 0, null);
         $this->assertSame('330.00', $closed->expected_cash);
         $this->assertSame('0.00', $closed->variance);
     }
@@ -273,7 +273,7 @@ class CashDrawerServiceTest extends TestCase
         // 100 + 0 (no sales) + 20 - 30 - 0 = 90
         $this->assertSame(90.0, $status['expected_cash']);
 
-        $closed = $service->close($drawer, 90, 'Owner closed it themselves');
+        $closed = $service->close($drawer, 90, 0, 'Owner closed it themselves');
         $this->assertSame('90.00', $closed->expected_cash);
         $this->assertSame('0.00', $closed->variance);
         $this->assertNotNull($closed->closed_at);
@@ -283,5 +283,58 @@ class CashDrawerServiceTest extends TestCase
             'staff_id' => null,
             'type' => 'cash_in',
         ]);
+    }
+
+    public function test_expected_cash_khr_is_computed_from_each_payments_received_amounts_minus_usd_change(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantI');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant, 'Branch I');
+        $staff = $this->makeStaff($tenant, $branch, 'Cashier');
+
+        $service = $this->app->make(CashDrawerService::class);
+        $drawer = $service->open(['branch_id' => $branch->id, 'staff_id' => $staff->id, 'opening_float' => 0, 'opening_float_khr' => 5000]);
+
+        $order = \App\Models\Order::create(['branch_id' => $branch->id, 'order_number' => 'ORD-KHR', 'total_amount' => 4.5]);
+        // Customer handed over $5 + 8200 KHR for a $4.50 total, got $0.50
+        // change back in USD — the KHR portion (8200) stays in the drawer
+        // untouched, only the USD side nets against change_given.
+        Payment::create([
+            'order_id' => $order->id, 'branch_id' => $branch->id, 'payment_method' => 'cash',
+            'cash_drawer_id' => $drawer->id, 'amount' => 4.5, 'status' => 'completed', 'paid_at' => now(),
+            'received_amounts' => ['USD' => 5, 'KHR' => 8200], 'change_given' => 0.5,
+        ]);
+
+        $service->cashIn($drawer, 2000, 'Float top-up', null, 'KHR');
+
+        $status = $service->status($drawer);
+        // USD: 0 opening + (5 - 0.5 change) cash sales + 0 in/out = 4.5
+        $this->assertSame(4.5, $status['cash_sales']);
+        $this->assertSame(4.5, $status['expected_cash']);
+        // KHR: 5000 opening + 8200 sales + 2000 cash-in = 15200
+        $this->assertSame(8200.0, $status['cash_sales_khr']);
+        $this->assertSame(2000.0, $status['cash_in_khr']);
+        $this->assertSame(15200.0, $status['expected_cash_khr']);
+
+        $closed = $service->close($drawer, 4.5, 15200, 'Reconciled both currencies');
+        $this->assertSame('0.00', $closed->variance);
+        $this->assertSame('0.00', $closed->variance_khr);
+    }
+
+    public function test_cash_out_in_khr_checks_the_khr_balance_not_the_usd_one(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantJ');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant, 'Branch J');
+        $staff = $this->makeStaff($tenant, $branch, 'Cashier');
+
+        $service = $this->app->make(CashDrawerService::class);
+        $drawer = $service->open(['branch_id' => $branch->id, 'staff_id' => $staff->id, 'opening_float' => 100, 'opening_float_khr' => 1000]);
+
+        // Plenty of USD balance (100), but asking to take out 5000 KHR
+        // against only 1000 KHR available must fail on the KHR balance,
+        // not be allowed just because USD has headroom.
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->cashOut($drawer, 5000, 'Too much riel', null, 'KHR');
     }
 }

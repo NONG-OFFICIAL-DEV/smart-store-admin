@@ -20,6 +20,7 @@ class CloseCashDrawerRequest extends FormRequest
     {
         return [
             'actual_cash' => ['required', 'numeric', 'min:0'],
+            'actual_cash_khr' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
         ];
     }

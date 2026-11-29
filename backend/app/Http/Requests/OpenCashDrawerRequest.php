@@ -25,6 +25,7 @@ class OpenCashDrawerRequest extends FormRequest
             // the request body.
             'cash_register_id' => ['nullable', 'uuid'],
             'opening_float' => ['nullable', 'numeric', 'min:0'],
+            'opening_float_khr' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 

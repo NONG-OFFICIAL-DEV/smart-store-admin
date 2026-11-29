@@ -13,3 +13,7 @@ export const deleteCashDrawerApi    = (id)      => http.delete(`/v1/cash-drawers
 export const getCashDrawerStatusApi = (id)      => http.get(`/v1/cash-drawers/${id}/status`)
 export const cashInApi              = (id, data)=> http.post(`/v1/cash-drawers/${id}/cash-in`, data)
 export const cashOutApi             = (id, data)=> http.post(`/v1/cash-drawers/${id}/cash-out`, data)
+
+// Owner-only — acknowledges a closed shift's cash variance (POS Reports
+// page's Shift & cash drawer tab), doesn't change the variance itself.
+export const reviewCashDrawerApi    = (id)      => http.patch(`/v1/cash-drawers/${id}/review`)

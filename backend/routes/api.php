@@ -70,6 +70,7 @@ use App\Http\Controllers\Api\CouponController;
 // ── Reporting ──────────────────────────────────────────────────────────────
 use App\Http\Controllers\Api\DailySalesSummaryController;
 use App\Http\Controllers\Api\InventoryReportController;
+use App\Http\Controllers\Api\PosReportsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\BranchMenuController;
 use App\Http\Controllers\Api\DashboardController;
@@ -489,6 +490,10 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
             Route::get('{drawer}/status',    [CashDrawerController::class, 'status']);
             Route::post('{drawer}/cash-in',  [CashDrawerController::class, 'cashIn']);
             Route::post('{drawer}/cash-out', [CashDrawerController::class, 'cashOut']);
+            // Owner-only — see CashDrawerController::review()'s own check
+            // (cash_drawers.manage alone can't express "owner but no one
+            // else" since owners bypass every permission check anyway).
+            Route::patch('{drawer}/review', [CashDrawerController::class, 'review']);
         });
 
         Route::get('cash-transactions', [CashTransactionController::class, 'index']);
@@ -596,6 +601,29 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
             Route::get('revenue',       [DailySalesSummaryController::class, 'revenue']);
             Route::get('top-customers', [DailySalesSummaryController::class, 'topCustomers']);
             Route::get('inventory',     [InventoryReportController::class, 'index']);
+
+            // POS Reports page (Overview/Sales/Products/Payments/Inventory
+            // tabs) — distinct from the routes above (different response
+            // shape, same underlying tables). Shift & cash drawer's own
+            // endpoint ships in Phase 6 alongside its schema changes, gated
+            // on cash_drawers.manage instead of reports.view (added outside
+            // this group, near the existing cash-drawer routes).
+            Route::prefix('pos')->group(function () {
+                Route::get('overview', [PosReportsController::class, 'overview']);
+                Route::get('sales',    [PosReportsController::class, 'sales']);
+                Route::get('products', [PosReportsController::class, 'products']);
+                Route::get('payments', [PosReportsController::class, 'payments']);
+                Route::get('inventory', [PosReportsController::class, 'inventory']);
+            });
+        });
+
+        // Shift & cash drawer tab — deliberately its OWN permission gate
+        // (cash_drawers.manage only, not reports.view) so a cashier who can
+        // open/close their own drawer but has no reports.view sees exactly
+        // this one tab, matching useReportTabAccess.js's frontend gating.
+        Route::prefix('reports/pos/shift')->middleware('permission:cash_drawers.manage')->group(function () {
+            Route::get('/', [PosReportsController::class, 'shift']);
+            Route::get('{drawer}', [PosReportsController::class, 'shiftDetail']);
         });
 
         // ── Activity Logs ─────────────────────────────────────────────────────

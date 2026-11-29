@@ -346,6 +346,17 @@ const routes = [
         component: () => import('@/views/reports/SaleReport.vue'),
         meta: { requiresAuth: true, transition: 'fade' }
       },
+      // Unified Reports page (Overview/Sales/Products/Payments/Inventory/
+      // Shift tabs) — supersedes the old Business nav group. The 3 routes
+      // above (stock/revenue/ingredient-inventory/orders reports) are kept
+      // reachable directly (no nav link) as a safety net until this page's
+      // tabs reach full parity, then get removed in a final cleanup pass.
+      {
+        path: '/reports',
+        name: 'Reports',
+        component: () => import('@/views/reports/ReportsPage.vue'),
+        meta: { requiresAuth: true, transition: 'fade', permission: ['reports.view', 'cash_drawers.manage'] }
+      },
       {
         path: '/menu-management',
         name: 'MenuManagement',
@@ -449,7 +460,7 @@ const routes = [
       {
         path: '/mart/reports/purchases',
         name: 'MartPurchaseReport',
-        component: () => import('@/views/mart/MartPurchaseReport.vue'),
+        component: () => import('@/views/reports/MartPurchaseReport.vue'),
         meta: { requiresAuth: true, transition: 'fade' }
       },
       {

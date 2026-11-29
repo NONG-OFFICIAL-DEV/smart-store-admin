@@ -76,9 +76,30 @@ class CashDrawerController extends Controller
 
     public function close(CloseCashDrawerRequest $request, CashDrawer $drawer): JsonResponse
     {
-        $drawer = $this->cashDrawers->close($drawer, (float) $request->validated('actual_cash'), $request->validated('notes'));
+        $drawer = $this->cashDrawers->close(
+            $drawer,
+            (float) $request->validated('actual_cash'),
+            (float) ($request->validated('actual_cash_khr') ?? 0),
+            $request->validated('notes')
+        );
 
         return $this->success(new CashDrawerResource($drawer), 'Cash drawer closed successfully.');
+    }
+
+    // Owner-only — cash_drawers.manage alone isn't a strong enough signal
+    // here (any role can be granted it, and the permission system's owner
+    // bypass means the route middleware can't express "owner but no one
+    // else"), so this is checked explicitly rather than via a permission
+    // string. Acknowledges a closed shift's variance without changing it;
+    // purely an audit trail (reviewed_at/reviewed_by), not a correction.
+    public function review(CashDrawer $drawer): JsonResponse
+    {
+        $user = auth()->user();
+        abort_unless($user->is_super_admin || $user->isTenantOwnerCached(), 403, 'Only the tenant owner can mark a shift as reviewed.');
+
+        $drawer = $this->cashDrawers->markReviewed($drawer, $user);
+
+        return $this->success(new CashDrawerResource($drawer), 'Shift marked as reviewed.');
     }
 
     // Live reconciliation figures — the "Active Shift" panel's data source,
@@ -95,7 +116,7 @@ class CashDrawerController extends Controller
         // have no Staff row at all, same as open()/cashOut() below.
         $staff = auth()->user()->staff;
 
-        $transaction = $this->cashDrawers->cashIn($drawer, (float) $request->validated('amount'), $request->validated('reason'), $staff);
+        $transaction = $this->cashDrawers->cashIn($drawer, (float) $request->validated('amount'), $request->validated('reason'), $staff, $request->validated('currency') ?? 'USD');
 
         return $this->created(new CashTransactionResource($transaction), 'Cash in recorded successfully.');
     }
@@ -104,7 +125,7 @@ class CashDrawerController extends Controller
     {
         $staff = auth()->user()->staff;
 
-        $transaction = $this->cashDrawers->cashOut($drawer, (float) $request->validated('amount'), $request->validated('reason'), $staff);
+        $transaction = $this->cashDrawers->cashOut($drawer, (float) $request->validated('amount'), $request->validated('reason'), $staff, $request->validated('currency') ?? 'USD');
 
         return $this->created(new CashTransactionResource($transaction), 'Cash out recorded successfully.');
     }

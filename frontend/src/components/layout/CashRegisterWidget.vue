@@ -58,7 +58,7 @@
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-1">
         <span class="text-medium-emphasis">{{ t('cash_register.opening_float') }}</span>
-        <span class="font-weight-bold">{{ formatMoney(currentDrawer?.opening_float) }}</span>
+        <span class="font-weight-bold">{{ dual(currentDrawer?.opening_float, currentDrawer?.opening_float_khr) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-3">
         <span class="text-medium-emphasis">{{ t('cash_register.opened_at') }}</span>
@@ -69,27 +69,27 @@
 
       <div class="d-flex justify-space-between text-body-medium mb-1">
         <span class="text-medium-emphasis">{{ t('cash_register.cash_sales') }}</span>
-        <span class="font-weight-medium">{{ formatMoney(status?.cash_sales) }}</span>
+        <span class="font-weight-medium">{{ dual(status?.cash_sales, status?.cash_sales_khr) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-1">
         <span class="text-medium-emphasis">{{ t('cash_register.non_cash_sales') }}</span>
-        <span class="font-weight-medium">{{ formatMoney(status?.non_cash_sales) }}</span>
+        <span class="font-weight-medium">{{ formatUsd(status?.non_cash_sales) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-1">
         <span class="text-medium-emphasis">{{ t('cash_register.cash_in') }}</span>
-        <span class="font-weight-medium text-success">+{{ formatMoney(status?.cash_in) }}</span>
+        <span class="font-weight-medium text-success">+{{ dual(status?.cash_in, status?.cash_in_khr) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-1">
         <span class="text-medium-emphasis">{{ t('cash_register.cash_out') }}</span>
-        <span class="font-weight-medium text-error">-{{ formatMoney(status?.cash_out) }}</span>
+        <span class="font-weight-medium text-error">-{{ dual(status?.cash_out, status?.cash_out_khr) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-medium mb-3">
         <span class="text-medium-emphasis">{{ t('cash_register.cash_refunds') }}</span>
-        <span class="font-weight-medium text-error">-{{ formatMoney(status?.cash_refunds) }}</span>
+        <span class="font-weight-medium text-error">-{{ formatUsd(status?.cash_refunds) }}</span>
       </div>
       <div class="d-flex justify-space-between text-body-large mb-4">
         <span class="font-weight-bold">{{ t('cash_register.expected_cash') }}</span>
-        <span class="font-weight-bold">{{ formatMoney(status?.expected_cash) }}</span>
+        <span class="font-weight-bold">{{ dual(status?.expected_cash, status?.expected_cash_khr) }}</span>
       </div>
 
       <div class="d-flex gap-2 mb-2">
@@ -124,11 +124,16 @@
 
     <!-- ── Cash In / Cash Out ───────────────────────────────────────── -->
     <div v-else-if="registerOpen && (panelView === 'cash_in' || panelView === 'cash_out')">
+      <v-btn-toggle v-model="movementCurrency" mandatory rounded="lg" density="comfortable" color="primary" variant="outlined" class="mb-3">
+        <v-btn value="USD">USD</v-btn>
+        <v-btn value="KHR">KHR</v-btn>
+      </v-btn-toggle>
       <v-text-field
         v-model.number="movementAmount"
         type="number"
+        inputmode="decimal"
         min="0.01"
-        step="0.01"
+        :step="movementCurrency === 'KHR' ? 100 : 0.01"
         :label="t('cash_register.amount')"
         variant="outlined"
         rounded="lg"
@@ -164,27 +169,27 @@
         <tbody>
           <tr>
             <td class="text-medium-emphasis">{{ t('cash_register.opening_float') }}</td>
-            <td class="text-right font-weight-medium">{{ formatMoney(status?.opening_float) }}</td>
+            <td class="text-right font-weight-medium">{{ dual(status?.opening_float, status?.opening_float_khr) }}</td>
           </tr>
           <tr>
             <td class="text-medium-emphasis">{{ t('cash_register.cash_sales') }}</td>
-            <td class="text-right font-weight-medium">{{ formatMoney(status?.cash_sales) }}</td>
+            <td class="text-right font-weight-medium">{{ dual(status?.cash_sales, status?.cash_sales_khr) }}</td>
           </tr>
           <tr>
             <td class="text-medium-emphasis">{{ t('cash_register.cash_in') }}</td>
-            <td class="text-right font-weight-medium">{{ formatMoney(status?.cash_in) }}</td>
+            <td class="text-right font-weight-medium">{{ dual(status?.cash_in, status?.cash_in_khr) }}</td>
           </tr>
           <tr>
             <td class="text-medium-emphasis">{{ t('cash_register.cash_out') }}</td>
-            <td class="text-right font-weight-medium">-{{ formatMoney(status?.cash_out) }}</td>
+            <td class="text-right font-weight-medium">-{{ dual(status?.cash_out, status?.cash_out_khr) }}</td>
           </tr>
           <tr>
             <td class="text-medium-emphasis">{{ t('cash_register.cash_refunds') }}</td>
-            <td class="text-right font-weight-medium">-{{ formatMoney(status?.cash_refunds) }}</td>
+            <td class="text-right font-weight-medium">-{{ formatUsd(status?.cash_refunds) }}</td>
           </tr>
           <tr>
             <td class="font-weight-bold">{{ t('cash_register.expected_cash') }}</td>
-            <td class="text-right font-weight-bold">{{ formatMoney(status?.expected_cash) }}</td>
+            <td class="text-right font-weight-bold">{{ dual(status?.expected_cash, status?.expected_cash_khr) }}</td>
           </tr>
         </tbody>
       </v-table>
@@ -192,16 +197,32 @@
       <v-text-field
         v-model.number="actualCash"
         type="number"
+        inputmode="decimal"
         min="0"
         step="0.01"
         :label="t('cash_register.actual_cash')"
         variant="outlined"
         rounded="lg"
+        class="mb-2"
+      />
+      <v-text-field
+        v-model.number="actualCashKhr"
+        type="number"
+        inputmode="decimal"
+        min="0"
+        step="100"
+        :label="t('cash_register.actual_cash_khr')"
+        variant="outlined"
+        rounded="lg"
       />
 
-      <div v-if="actualCash !== null && actualCash !== ''" class="d-flex justify-space-between align-center mb-3 pa-3 rounded-lg" :class="differenceBg">
-        <span class="font-weight-medium">{{ differenceLabel }}</span>
-        <span class="font-weight-bold">{{ formatMoney(Math.abs(difference)) }}</span>
+      <div v-if="actualCash !== null && actualCash !== ''" class="d-flex justify-space-between align-center mb-2 pa-3 rounded-lg" :class="differenceBg(difference)">
+        <span class="font-weight-medium">{{ differenceLabel(difference) }} (USD)</span>
+        <span class="font-weight-bold">{{ formatUsd(Math.abs(difference)) }}</span>
+      </div>
+      <div v-if="actualCashKhr !== null && actualCashKhr !== ''" class="d-flex justify-space-between align-center mb-3 pa-3 rounded-lg" :class="differenceBg(differenceKhr)">
+        <span class="font-weight-medium">{{ differenceLabel(differenceKhr) }} (KHR)</span>
+        <span class="font-weight-bold">{{ formatKhr(Math.abs(differenceKhr)) }}</span>
       </div>
 
       <v-textarea
@@ -245,9 +266,21 @@
       <v-text-field
         v-model.number="openingFloat"
         type="number"
+        inputmode="decimal"
         min="0"
         step="0.01"
         :label="t('cash_register.opening_float')"
+        variant="outlined"
+        rounded="lg"
+        class="mb-2"
+      />
+      <v-text-field
+        v-model.number="openingFloatKhr"
+        type="number"
+        inputmode="decimal"
+        min="0"
+        step="100"
+        :label="t('cash_register.opening_float') + ' (KHR)'"
         variant="outlined"
         rounded="lg"
       />
@@ -274,7 +307,7 @@
   import { useBranchStore } from '@/stores/branchStore'
   import { useCashRegisterAccess } from '@/composables/useCashRegisterAccess'
   import { useReceipt } from '@/utils/printReceipt'
-  import { useAppUtils, AppDialog } from '@nong-official-dev/core'
+  import { useAppUtils, AppDialog, formatCurrency, formatKHR } from '@nong-official-dev/core'
 
   defineProps({
     // Rail (collapsed icon-rail / Sidebar-only rail mode) renders a compact
@@ -305,10 +338,13 @@
   // 'info' (active shift) | 'cash_in' | 'cash_out' | 'closing' | fallback 'open'
   const panelView = ref('info')
   const actualCash = ref(null)
+  const actualCashKhr = ref(null)
   const closeNotes = ref('')
   const openingFloat = ref(0)
+  const openingFloatKhr = ref(0)
   const selectedRegisterId = ref(null)
   const movementAmount = ref(null)
+  const movementCurrency = ref('USD')
   const movementReason = ref('')
   const movementError = ref('')
 
@@ -332,18 +368,35 @@
     if (actualCash.value === null || actualCash.value === '' || !status.value) return 0
     return Number(actualCash.value) - Number(status.value.expected_cash ?? 0)
   })
+  const differenceKhr = computed(() => {
+    if (actualCashKhr.value === null || actualCashKhr.value === '' || !status.value) return 0
+    return Number(actualCashKhr.value) - Number(status.value.expected_cash_khr ?? 0)
+  })
 
-  const differenceLabel = computed(() => {
-    if (difference.value > 0) return t('cash_register.overage')
-    if (difference.value < 0) return t('cash_register.shortage')
+  function differenceLabel(value) {
+    if (value > 0) return t('cash_register.overage')
+    if (value < 0) return t('cash_register.shortage')
     return t('cash_register.balanced')
-  })
+  }
 
-  const differenceBg = computed(() => {
-    if (difference.value > 0) return 'bg-info-lighten-4 text-info'
-    if (difference.value < 0) return 'bg-error-lighten-4 text-error'
+  function differenceBg(value) {
+    if (value > 0) return 'bg-info-lighten-4 text-info'
+    if (value < 0) return 'bg-error-lighten-4 text-error'
     return 'bg-success-lighten-4 text-success'
-  })
+  }
+
+  // currency_split-style dual display (two genuinely separate physical
+  // tills, not one amount converted into the other — unlike the Reports
+  // page's useReportMoney(), see that composable's own comment for why).
+  function formatUsd(amount) {
+    return formatCurrency(amount ?? 0)
+  }
+  function formatKhr(amount) {
+    return formatKHR(amount ?? 0)
+  }
+  function dual(usd, khr) {
+    return `${formatUsd(usd)} · ${formatKhr(khr)}`
+  }
 
   async function loadRegisterState() {
     if (!authStore.staff_id && !authStore.isOwner) return
@@ -364,9 +417,12 @@
   async function openRegisterPanel() {
     panelView.value = registerOpen.value ? 'info' : 'open'
     actualCash.value = null
+    actualCashKhr.value = null
     closeNotes.value = ''
     openingFloat.value = 0
+    openingFloatKhr.value = 0
     movementAmount.value = null
+    movementCurrency.value = 'USD'
     movementReason.value = ''
     movementError.value = ''
     selectedRegisterId.value = null
@@ -388,7 +444,8 @@
         // staff_id is resolved server-side from the authenticated user now
         // (null for an owner) — no longer sent from the client.
         cash_register_id: selectedRegisterId.value || undefined,
-        opening_float: openingFloat.value || 0
+        opening_float: openingFloat.value || 0,
+        opening_float_khr: openingFloatKhr.value || 0
       })
       await loadRegisterState()
       notif(t('cash_register.opened_success'), { type: 'success' })
@@ -406,6 +463,7 @@
     try {
       await cashDrawerStore.closeCashDrawer(currentDrawer.value.id, {
         actual_cash: actualCash.value,
+        actual_cash_khr: actualCashKhr.value || 0,
         notes: closeNotes.value || undefined
       })
       await loadRegisterState()
@@ -426,12 +484,14 @@
       if (panelView.value === 'cash_in') {
         await cashDrawerStore.cashIn(currentDrawer.value.id, {
           amount: movementAmount.value,
+          currency: movementCurrency.value,
           reason: movementReason.value
         })
         notif(t('cash_register.cash_in_recorded'), { type: 'success' })
       } else {
         await cashDrawerStore.cashOut(currentDrawer.value.id, {
           amount: movementAmount.value,
+          currency: movementCurrency.value,
           reason: movementReason.value
         })
         notif(t('cash_register.cash_out_recorded'), { type: 'success' })
@@ -452,12 +512,6 @@
     if (!ok) notif(t('cash_register.no_drawer_hardware'), { type: 'warning' })
   }
 
-  function formatMoney(value) {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(value ?? 0)
-  }
 
   function formatDateTime(value) {
     return value ? new Date(value).toLocaleString() : '—'

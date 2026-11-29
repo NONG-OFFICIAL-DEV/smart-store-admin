@@ -53,6 +53,10 @@ class Tenant extends BaseModel
         // stamps whichever rate was active onto each payment record.
         'khr_exchange_rate' => 4100,
         'khr_rounding' => 100,
+        // "Needs review" threshold for a closed shift's cash variance (POS
+        // Reports page's Shift & cash drawer tab) — over this, in riel,
+        // and the shift is flagged until an owner marks it reviewed.
+        'cash_shortage_threshold_khr' => 2000,
         // Was missing here despite having its own migration/column default —
         // the DB-level default had drifted ahead of this constant.
         'pay_later_enabled' => true,

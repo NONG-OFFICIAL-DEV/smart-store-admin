@@ -4,13 +4,7 @@
       icon="mdi-warehouse"
       :title="t('inventory_report.title')"
       :subtitle="t('inventory_report.subtitle')"
-    >
-      <template #right>
-        <v-btn variant="outlined" color="success" prepend-icon="mdi-file-excel">
-          {{ t('btn.export') }} Excel
-        </v-btn>
-      </template>
-    </custom-title>
+    />
 
     <BranchFilterBar
       v-model="branchId"
@@ -165,7 +159,8 @@ import { useAuthStore } from '@/stores/authStore'
 import { useBranchStore } from '@/stores/branchStore'
 import { useAppUtils } from '@/composables/useAppUtils'
 import { useCurrency } from '@/composables/useCurrency_v2.js'
-import api from '@/api/api'
+import { useReportPeriod } from '@/composables/useReportPeriod'
+import { getMartInventoryReportApi } from '@/api/reportService'
 
 import BranchFilterBar       from '@/components/common/BranchFilterBar.vue'
 import StockHealthCard       from '@/components/reports/StockHealthCard.vue'
@@ -181,9 +176,6 @@ const branchStore = useBranchStore()
 const { notif }  = useAppUtils()
 
 const loading     = ref(false)
-const period      = ref('month')
-const dateFrom    = ref('')
-const dateTo      = ref('')
 const branchId    = ref(null)
 const search      = ref('')
 const stockFilter = ref(null)
@@ -228,46 +220,15 @@ const onSearchUpdate = val => {
 
 let searchTimer = null
 
-// ── Period ────────────────────────────────────────────────────────────────────
-const periodDates = p => {
-  const now = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  if (p === 'today')      { const d = ymd(now); return { from: d, to: d } }
-  if (p === 'week')       { const m = new Date(now); m.setDate(now.getDate() - now.getDay() + 1); return { from: ymd(m), to: ymd(now) } }
-  if (p === 'month')      { return { from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, to: ymd(now) } }
-  if (p === 'year')       { return { from: `${now.getFullYear()}-01-01`, to: ymd(now) } }
-  return { from: '', to: '' }
-}
-
-const onPeriodChange = p => {
-  period.value = p
-  if (p !== 'custom') {
-    const d = periodDates(p)
-    dateFrom.value = d.from
-    dateTo.value   = d.to
-  }
-  load()
-}
-
-const onDateChange = ({ from, to }) => {
-  dateFrom.value = from
-  dateTo.value   = to
-  period.value   = 'custom'
-  if (from && to) load()
-}
-
 // ── Load ──────────────────────────────────────────────────────────────────────
-const load = async () => {
+async function load() {
   loading.value = true
   try {
-    const res = await api.get('v1/mart/reports/inventory', {
-      params: {
-        branch_id: branchId.value ?? authStore.branch_id ?? undefined,
-        date_from: dateFrom.value || undefined,
-        date_to:   dateTo.value   || undefined,
-        search:    search.value   || undefined
-      }
+    const res = await getMartInventoryReportApi({
+      branch_id: branchId.value ?? authStore.branch_id ?? undefined,
+      date_from: dateFrom.value || undefined,
+      date_to:   dateTo.value   || undefined,
+      search:    search.value   || undefined
     })
     report.value = res.data.data
   } catch {
@@ -277,11 +238,11 @@ const load = async () => {
   }
 }
 
+// ── Period ────────────────────────────────────────────────────────────────────
+const { period, dateFrom, dateTo, onPeriodChange, onDateChange } = useReportPeriod(load, 'month')
+
 onMounted(async () => {
   await branchStore.fetchBranches()
-  const d = periodDates(period.value)
-  dateFrom.value = d.from
-  dateTo.value   = d.to
   load()
 })
 </script>

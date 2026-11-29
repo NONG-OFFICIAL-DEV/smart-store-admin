@@ -93,8 +93,13 @@
             {{ t('purchase_report.chart.spending') }}
           </div>
           <v-divider />
-          <div class="pa-4">
-            <canvas ref="chartCanvas" height="260" />
+          <div class="pa-4 chart-box">
+            <ReportChart
+              v-if="report.chart?.length"
+              type="bar"
+              :data="chartData"
+              :options="chartOptions"
+            />
           </div>
         </v-card>
       </v-col>
@@ -161,12 +166,12 @@
             {{ t('purchase_report.chart.top_products') }}
           </div>
           <v-divider />
-          <v-data-table
-            :headers="productHeaders"
+          <ReportTable
             :items="report.top_products ?? []"
-            :items-per-page="10"
-            density="compact"
+            :headers="productHeaders"
+            :show-search="false"
             item-value="product_id"
+            :items-per-page="10"
           >
             <template #item.product_name="{ item }">
               <span class="text-body-medium font-weight-medium">
@@ -195,7 +200,7 @@
                 {{ format(item.total_cost) }}
               </span>
             </template>
-          </v-data-table>
+          </ReportTable>
         </v-card>
       </v-col>
 
@@ -206,12 +211,12 @@
             {{ t('purchase_report.chart.recent_pos') }}
           </div>
           <v-divider />
-          <v-data-table
-            :headers="poHeaders"
+          <ReportTable
             :items="report.recent_pos ?? []"
-            :items-per-page="10"
-            density="compact"
+            :headers="poHeaders"
+            :show-search="false"
             item-value="id"
+            :items-per-page="10"
           >
             <template #item.po_number="{ item }">
               <span class="text-body-small font-weight-bold">
@@ -236,7 +241,7 @@
                 {{ fmtDate(item.created_at) }}
               </span>
             </template>
-          </v-data-table>
+          </ReportTable>
         </v-card>
       </v-col>
     </v-row>
@@ -244,50 +249,30 @@
 </template>
 
 <script setup>
-  import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
-  import {
-    Chart,
-    BarElement,
-    BarController,
-    CategoryScale,
-    LinearScale,
-    Tooltip,
-    Legend
-  } from 'chart.js'
-
-  // Register only what you need (tree-shakeable)
-  Chart.register(
-    BarElement,
-    BarController,
-    CategoryScale,
-    LinearScale,
-    Tooltip,
-    Legend
-  )
-
+  import { ref, computed, onMounted } from 'vue'
   import { useAuthStore } from '@/stores/authStore'
   import { useAppUtils } from '@/composables/useAppUtils'
   import { useBranchStore } from '@/stores/branchStore'
   import { useI18n } from 'vue-i18n'
   import { useCurrency } from '@/composables/useCurrency_v2'
-  import api from '@/api/api'
-  import BranchFilterBar from '@/components/common/BranchFilterBar.vue'
   import { useDate } from '@/composables/useDate'
+  import { useReportPeriod } from '@/composables/useReportPeriod'
+  import { getMartPurchaseReportApi } from '@/api/reportService'
+  import { themeColor } from '@/utils/themeColor'
+  import BranchFilterBar from '@/components/common/BranchFilterBar.vue'
+  import ReportChart from '@/components/reports/ReportChart.vue'
+  import ReportTable from '@/components/reports/ReportTable.vue'
 
   const authStore = useAuthStore()
   const branchStore = useBranchStore()
   const { notif } = useAppUtils()
   const { t } = useI18n()
-  const { format ,currencySymbol} = useCurrency()
+  const { format, currencySymbol } = useCurrency()
   const { formatShortDate: fmtDate } = useDate()
 
   // ── State ─────────────────────────────────────────────────────────────────
   const loading = ref(false)
-  const period = ref('month')
-  const dateFrom = ref('')
-  const dateTo = ref('')
   const branchId = ref(null) // ← reactive ref, not plain array
-  const chartCanvas = ref(null)
   const report = ref({
     summary: {},
     by_supplier: [],
@@ -295,63 +280,6 @@
     top_products: [],
     recent_pos: []
   })
-  let chartInstance = null
-
-  // ── Period helpers ────────────────────────────────────────────────────────
-  const periodDates = p => {
-    const now = new Date()
-    const pad = n => String(n).padStart(2, '0')
-    const ymd = d =>
-      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-    if (p === 'today') {
-      const t = ymd(now)
-      return { from: t, to: t }
-    }
-    if (p === 'yesterday') {
-      const y = new Date(now)
-      y.setDate(now.getDate() - 1)
-      const t = ymd(y)
-      return { from: t, to: t }
-    }
-    if (p === 'week') {
-      const m = new Date(now)
-      m.setDate(now.getDate() - now.getDay() + 1)
-      return { from: ymd(m), to: ymd(now) }
-    }
-    if (p === 'month') {
-      return {
-        from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`,
-        to: ymd(now)
-      }
-    }
-    if (p === 'last_month') {
-      const first = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      const last = new Date(now.getFullYear(), now.getMonth(), 0)
-      return { from: ymd(first), to: ymd(last) }
-    }
-    if (p === 'year') {
-      return { from: `${now.getFullYear()}-01-01`, to: ymd(now) }
-    }
-    return { from: dateFrom.value, to: dateTo.value }
-  }
-
-  // ── BranchFilterBar event handlers ────────────────────────────────────────
-  const onPeriodChange = p => {
-    period.value = p
-    if (p !== 'custom') {
-      const d = periodDates(p)
-      dateFrom.value = d.from
-      dateTo.value = d.to
-      load()
-    }
-  }
-
-  const onDateChange = ({ from, to }) => {
-    dateFrom.value = from
-    dateTo.value = to
-    period.value = 'custom'
-    if (from && to) load()
-  }
 
   // ── Computed ──────────────────────────────────────────────────────────────
   const maxSupplierSpend = computed(() =>
@@ -388,62 +316,44 @@
       cancelled: 'error'
     })[s] ?? 'grey'
 
-
   // ── Chart ─────────────────────────────────────────────────────────────────
-  // ── Chart ─────────────────────────────────────────────────────────────────
-  const drawChart = () => {
-    if (!chartCanvas.value) return
-    if (!report.value.chart?.length) return
-
-    if (chartInstance) {
-      chartInstance.destroy()
-      chartInstance = null
-    }
-
-    chartInstance = new Chart(chartCanvas.value, {
-      type: 'bar',
-      data: {
-        labels: report.value.chart.map(c => c.label),
-        datasets: [
-          {
-            label: `Amount Spent (${currencySymbol})`,
-            data: report.value.chart.map(c => parseFloat(c.total_spent)),
-            backgroundColor: 'rgba(99,102,241,0.7)',
-            borderColor: 'rgb(99,102,241)',
-            borderWidth: 1,
-            borderRadius: 6
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { callback: v => `${format(v)}` }
-          }
-        }
+  const chartData = computed(() => ({
+    labels: report.value.chart.map(c => c.label),
+    datasets: [
+      {
+        label: `Amount Spent (${currencySymbol()})`,
+        data: report.value.chart.map(c => parseFloat(c.total_spent)),
+        backgroundColor: themeColor('indigo'),
+        borderColor: themeColor('indigo'),
+        borderWidth: 1,
+        borderRadius: 6
       }
-    })
+    ]
+  }))
+
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: {
+        beginAtZero: true,
+        ticks: { callback: v => `${format(v)}` }
+      }
+    }
   }
 
   // ── Load ──────────────────────────────────────────────────────────────────
-  const load = async () => {
+  async function load() {
     if (!dateFrom.value || !dateTo.value) return
     loading.value = true
     try {
-      const res = await api.get('v1/mart/reports/purchases', {
-        params: {
-          date_from: dateFrom.value,
-          date_to: dateTo.value,
-          branch_id: branchId.value ?? authStore.branch_id
-        }
+      const res = await getMartPurchaseReportApi({
+        date_from: dateFrom.value,
+        date_to: dateTo.value,
+        branch_id: branchId.value ?? authStore.branch_id
       })
       report.value = res.data.data
-      await nextTick()
-      drawChart()
     } catch {
       notif(t('purchase_report.load_failed'), { type: 'error' })
     } finally {
@@ -451,18 +361,21 @@
     }
   }
 
+  // ── Period ────────────────────────────────────────────────────────────────
+  const { period, dateFrom, dateTo, onPeriodChange, onDateChange } = useReportPeriod(load, 'month')
+
   // ── Init ──────────────────────────────────────────────────────────────────
   onMounted(async () => {
-    await branchStore.fetchBranches() // ← correct: separate await
-    onPeriodChange('month') // ← sets dates + loads
-  })
-  onUnmounted(() => {
-    if (chartInstance) chartInstance.destroy()
+    await branchStore.fetchBranches()
+    load()
   })
 </script>
 
 <style scoped>
   .gap-2 {
     gap: 8px;
+  }
+  .chart-box {
+    height: 260px;
   }
 </style>

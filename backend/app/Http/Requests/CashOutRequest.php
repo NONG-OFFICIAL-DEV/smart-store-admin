@@ -20,6 +20,7 @@ class CashOutRequest extends FormRequest
     {
         return [
             'amount' => ['required', 'numeric', 'min:0.01'],
+            'currency' => ['nullable', 'in:USD,KHR'],
             'reason' => ['required', 'string', 'max:255'],
         ];
     }

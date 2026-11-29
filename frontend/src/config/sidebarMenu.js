@@ -196,6 +196,27 @@ export const SIDEBAR_MENU = [
         icon: 'mdi-truck-delivery-outline',
         path: '/inventory/suppliers',
         permission: 'suppliers.manage'
+      },
+      // Relocated from the old "Business" group (now replaced by the single
+      // "Reports" item below) — these two are Mart-specific operational
+      // reports (supplier spend, product stock_quantity) that don't fit the
+      // new unified Reports page's tabs (which cover food-ingredient
+      // inventory, not Mart's simpler stock_quantity model).
+      {
+        key: 'purchase-report',
+        titleKey: 'menu.purchase_reports',
+        icon: 'mdi-file-document-outline',
+        path: '/mart/reports/purchases',
+        permission: 'reports.view',
+        visible: ctx => ctx.isMart
+      },
+      {
+        key: 'stock-report',
+        titleKey: 'menu.stock_reports',
+        icon: 'mdi-clipboard-list-outline',
+        path: '/stock-reports',
+        permission: 'reports.view',
+        visible: ctx => ctx.isMart
       }
     ]
   },
@@ -234,52 +255,19 @@ export const SIDEBAR_MENU = [
     ]
   },
 
-  // ── Business — reports and workforce management ──────────────────────────
+  // ── Reports — single page, tabs inside (not a submenu). Replaces the old
+  //    "Business" group's sales/revenue/ingredient-inventory reports, which
+  //    are now tabs on one page (see views/reports/ReportsPage.vue). Visible
+  //    to anyone with EITHER permission — a cashier with only
+  //    cash_drawers.manage sees just the Shift & cash drawer tab once inside
+  //    (the page itself hides its tab bar when only one tab is allowed).
   {
-    key: 'business',
-    titleKey: 'menu.business',
+    key: 'reports',
+    titleKey: 'menu.reports',
     icon: 'mdi-chart-areaspline',
-    visible: ctx => !ctx.isSuperAdmin,
-    children: [
-      {
-        key: 'sales-report',
-        titleKey: 'menu.orders_analytics',
-        icon: 'mdi-chart-bar',
-        path: '/orders-reports',
-        permission: 'reports.view'
-      },
-      {
-        key: 'purchase-report',
-        titleKey: 'menu.purchase_reports',
-        icon: 'mdi-file-document-outline',
-        path: '/mart/reports/purchases',
-        permission: 'reports.view',
-        visible: ctx => ctx.isMart
-      },
-      {
-        key: 'stock-report',
-        titleKey: 'menu.stock_reports',
-        icon: 'mdi-clipboard-list-outline',
-        path: '/stock-reports',
-        permission: 'reports.view',
-        visible: ctx => ctx.isMart
-      },
-      {
-        key: 'revenue-report',
-        titleKey: 'menu.revenue_reports',
-        icon: 'mdi-cash-multiple',
-        path: '/revenue-reports',
-        permission: 'reports.view'
-      },
-      {
-        key: 'ingredient-inventory-report',
-        titleKey: 'menu.ingredient_inventory_reports',
-        icon: 'mdi-food-variant',
-        visible: ctx => ctx.isFood,
-        path: '/ingredient-inventory-reports',
-        permission: 'reports.view'
-      }
-    ]
+    path: '/reports',
+    permission: ['reports.view', 'cash_drawers.manage'],
+    visible: ctx => !ctx.isSuperAdmin
   },
 
   // ── Workforce — Employee management covers staff plus shifts/assignments

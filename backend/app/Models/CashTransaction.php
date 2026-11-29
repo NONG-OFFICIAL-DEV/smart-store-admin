@@ -17,7 +17,7 @@ class CashTransaction extends BaseModel
     public $timestamps = false;
 
     protected $fillable = [
-        'cash_drawer_id', 'staff_id', 'type', 'amount', 'reason',
+        'cash_drawer_id', 'staff_id', 'type', 'amount', 'currency', 'reason',
     ];
 
     protected $casts = [

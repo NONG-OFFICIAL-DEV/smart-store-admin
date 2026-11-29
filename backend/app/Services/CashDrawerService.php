@@ -57,6 +57,7 @@ class CashDrawerService extends BaseService
             // the same established nullable-for-owner pattern).
             'staff_id' => $data['staff_id'] ?? null,
             'opening_float' => $data['opening_float'] ?? 0,
+            'opening_float_khr' => $data['opening_float_khr'] ?? 0,
             'opened_at' => now(),
         ]);
     }
@@ -85,10 +86,31 @@ class CashDrawerService extends BaseService
     {
         $periodEnd = $drawer->closed_at ?? now();
 
-        $cashSales = (float) Payment::where('cash_drawer_id', $drawer->id)
+        // Cash sales, split USD/KHR from each payment's own received_amounts
+        // (what was physically handed over), not the ledger `amount` — a
+        // cash sale can be tendered in a USD+KHR mix. Change is assumed
+        // given back in USD (the real-world Cambodia convention: KHR
+        // covers the odd/fractional amount, change comes back in whole
+        // USD) — there's no currency breakdown on change_given itself to
+        // do better than that assumption. Payments with no received_amounts
+        // at all (legacy/non-split) fall back to treating the whole
+        // ledger amount as USD, matching the pre-KHR-support behavior.
+        $cashPayments = Payment::where('cash_drawer_id', $drawer->id)
             ->where('payment_method', 'cash')
             ->where('status', 'completed')
-            ->sum('amount');
+            ->get(['amount', 'change_given', 'received_amounts']);
+
+        $cashSalesUsd = 0.0;
+        $cashSalesKhr = 0.0;
+        foreach ($cashPayments as $payment) {
+            $received = $payment->received_amounts;
+            if ($received) {
+                $cashSalesUsd += (float) ($received['USD'] ?? 0) - (float) ($payment->change_given ?? 0);
+                $cashSalesKhr += (float) ($received['KHR'] ?? 0);
+            } else {
+                $cashSalesUsd += (float) $payment->amount;
+            }
+        }
 
         $nonCashSales = (float) Payment::where('branch_id', $drawer->branch_id)
             ->where('payment_method', '!=', 'cash')
@@ -97,32 +119,49 @@ class CashDrawerService extends BaseService
             ->where('paid_at', '<=', $periodEnd)
             ->sum('amount');
 
-        $cashIn = (float) CashTransaction::where('cash_drawer_id', $drawer->id)
+        $cashIn = CashTransaction::where('cash_drawer_id', $drawer->id)
             ->where('type', 'cash_in')
-            ->sum('amount');
-
-        $cashOut = (float) CashTransaction::where('cash_drawer_id', $drawer->id)
+            ->select('currency', DB::raw('SUM(amount) as total'))
+            ->groupBy('currency')
+            ->pluck('total', 'currency');
+        $cashOut = CashTransaction::where('cash_drawer_id', $drawer->id)
             ->where('type', 'cash_out')
-            ->sum('amount');
+            ->select('currency', DB::raw('SUM(amount) as total'))
+            ->groupBy('currency')
+            ->pluck('total', 'currency');
 
         // System-generated cash-outs from a refund paid back in cash — NOT
         // a CashTransaction row, that table is for MANUAL cash in/out only
-        // (see RefundService::create()).
+        // (see RefundService::create()). Refunds have no currency
+        // breakdown of their own, so attributed to USD only — the simplest
+        // defensible default given the schema has nothing finer to offer.
         $cashRefunds = (float) Refund::where('cash_drawer_id', $drawer->id)
             ->where('method', 'cash')
             ->sum('amount');
 
         $openingFloat = (float) $drawer->opening_float;
-        $expectedCash = $openingFloat + $cashSales + $cashIn - $cashOut - $cashRefunds;
+        $openingFloatKhr = (float) $drawer->opening_float_khr;
+        $cashInUsd = (float) ($cashIn['USD'] ?? 0);
+        $cashInKhr = (float) ($cashIn['KHR'] ?? 0);
+        $cashOutUsd = (float) ($cashOut['USD'] ?? 0);
+        $cashOutKhr = (float) ($cashOut['KHR'] ?? 0);
+
+        $expectedCash = $openingFloat + $cashSalesUsd + $cashInUsd - $cashOutUsd - $cashRefunds;
+        $expectedCashKhr = $openingFloatKhr + $cashSalesKhr + $cashInKhr - $cashOutKhr;
 
         return [
             'opening_float' => $openingFloat,
-            'cash_sales' => $cashSales,
+            'opening_float_khr' => $openingFloatKhr,
+            'cash_sales' => $cashSalesUsd,
+            'cash_sales_khr' => $cashSalesKhr,
             'non_cash_sales' => $nonCashSales,
-            'cash_in' => $cashIn,
-            'cash_out' => $cashOut,
+            'cash_in' => $cashInUsd,
+            'cash_in_khr' => $cashInKhr,
+            'cash_out' => $cashOutUsd,
+            'cash_out_khr' => $cashOutKhr,
             'cash_refunds' => $cashRefunds,
             'expected_cash' => $expectedCash,
+            'expected_cash_khr' => $expectedCashKhr,
         ];
     }
 
@@ -131,22 +170,25 @@ class CashDrawerService extends BaseService
         return $this->aggregates($drawer);
     }
 
-    public function close(CashDrawer $drawer, float $actualCash, ?string $notes = null): CashDrawer
+    public function close(CashDrawer $drawer, float $actualCash, float $actualCashKhr = 0, ?string $notes = null): CashDrawer
     {
-        $expectedCash = $this->aggregates($drawer)['expected_cash'];
+        $aggregates = $this->aggregates($drawer);
 
         return $this->repository->update($drawer, [
-            'expected_cash' => $expectedCash,
+            'expected_cash' => $aggregates['expected_cash'],
+            'expected_cash_khr' => $aggregates['expected_cash_khr'],
             'actual_cash' => $actualCash,
-            'variance' => $actualCash - $expectedCash,
+            'actual_cash_khr' => $actualCashKhr,
+            'variance' => $actualCash - $aggregates['expected_cash'],
+            'variance_khr' => $actualCashKhr - $aggregates['expected_cash_khr'],
             'closed_at' => now(),
             'notes' => $notes,
         ]);
     }
 
-    public function cashIn(CashDrawer $drawer, float $amount, string $reason, ?Staff $staff): CashTransaction
+    public function cashIn(CashDrawer $drawer, float $amount, string $reason, ?Staff $staff, string $currency = 'USD'): CashTransaction
     {
-        return DB::transaction(function () use ($drawer, $amount, $reason, $staff) {
+        return DB::transaction(function () use ($drawer, $amount, $reason, $staff, $currency) {
             $locked = CashDrawer::where('id', $drawer->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->closed_at) {
@@ -162,14 +204,15 @@ class CashDrawerService extends BaseService
                 'staff_id' => $staff?->id,
                 'type' => 'cash_in',
                 'amount' => $amount,
+                'currency' => $currency,
                 'reason' => $reason,
             ]);
         });
     }
 
-    public function cashOut(CashDrawer $drawer, float $amount, string $reason, ?Staff $staff): CashTransaction
+    public function cashOut(CashDrawer $drawer, float $amount, string $reason, ?Staff $staff, string $currency = 'USD'): CashTransaction
     {
-        return DB::transaction(function () use ($drawer, $amount, $reason, $staff) {
+        return DB::transaction(function () use ($drawer, $amount, $reason, $staff, $currency) {
             // Locked for the duration of the balance check + insert so two
             // concurrent cash-outs can't both read the same stale balance
             // and both succeed when only one should.
@@ -181,10 +224,11 @@ class CashDrawerService extends BaseService
                 ]);
             }
 
-            $balance = $this->aggregates($locked)['expected_cash'];
+            $aggregates = $this->aggregates($locked);
+            $balance = $currency === 'KHR' ? $aggregates['expected_cash_khr'] : $aggregates['expected_cash'];
             if ($amount > $balance) {
                 throw ValidationException::withMessages([
-                    'amount' => ["Insufficient cash balance ({$balance}) for this cash-out."],
+                    'amount' => ["Insufficient {$currency} cash balance ({$balance}) for this cash-out."],
                 ]);
             }
 
@@ -193,9 +237,22 @@ class CashDrawerService extends BaseService
                 'staff_id' => $staff?->id,
                 'type' => 'cash_out',
                 'amount' => $amount,
+                'currency' => $currency,
                 'reason' => $reason,
             ]);
         });
+    }
+
+    // Owner-only (enforced by the controller's permission check — this
+    // service layer doesn't re-check roles). "Needs review" is computed at
+    // read time, not stored, so this is purely an acknowledgement
+    // timestamp — it doesn't change the variance that triggered it.
+    public function markReviewed(CashDrawer $drawer, \App\Models\User $reviewer): CashDrawer
+    {
+        return $this->repository->update($drawer, [
+            'reviewed_at' => now(),
+            'reviewed_by' => $reviewer->id,
+        ]);
     }
 
     public function update(CashDrawer $drawer, array $data): CashDrawer

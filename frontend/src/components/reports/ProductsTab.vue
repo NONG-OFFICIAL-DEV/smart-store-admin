@@ -1,152 +1,106 @@
 <template>
-  <div>
-    <!-- Filters -->
-    <div class="filter-bar">
-      <v-row density="compact" align="center">
-        <v-col cols="12" sm="5">
-          <v-text-field
-            :model-value="search"
-            :placeholder="t('inventory_report.filter.search_placeholder')"
-            variant="outlined"
-            rounded="lg"
-            hide-details
-            clearable
-            prepend-inner-icon="mdi-magnify"
-            @update:model-value="emit('update:search', $event)"
-          />
-        </v-col>
-        <v-col cols="12" sm="7" class="d-flex align-center">
-          <v-chip-group
-            :model-value="stockFilter"
-            selected-class="font-weight-bold"
-            @update:model-value="emit('update:stockFilter', $event)"
-          >
-            <v-chip
-              v-for="opt in filterOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :color="opt.color"
-              size="small"
-              variant="tonal"
-              filter
-              rounded="lg"
-            >
-              {{ opt.label }}
-            </v-chip>
-          </v-chip-group>
-        </v-col>
-      </v-row>
-    </div>
-
-    <v-divider />
-
-    <v-data-table
-      :headers="headers"
-      :items="products"
-      :items-per-page="10"
-      item-value="id"
-      :loading="loading"
-    >
-      <template #item.name="{ item }">
-        <div class="product-cell">
-          <v-avatar
-            size="36"
-            rounded="lg"
-            class="bg-grey-lighten-4 border flex-shrink-0"
-          >
-            <v-img v-if="item.image_url" :src="item.image_url" cover />
-            <v-icon v-else icon="mdi-package-variant" size="16" color="grey" />
-          </v-avatar>
-          <div>
-            <div class="text-body-medium font-weight-bold">{{ item.name }}</div>
-            <div class="text-body-small text-medium-emphasis">
-              {{ item.sku ?? '—' }}
-            </div>
+  <ReportTable
+    :items="products"
+    :headers="headers"
+    :search="search"
+    :filter-value="stockFilter"
+    :filter-options="filterOptions"
+    :loading="loading"
+    :search-placeholder="t('inventory_report.filter.search_placeholder')"
+    empty-icon="mdi-package-variant-remove"
+    :empty-text="$t('products.empty')"
+    @update:search="emit('update:search', $event)"
+    @update:filter-value="emit('update:stockFilter', $event)"
+  >
+    <template #item.name="{ item }">
+      <div class="product-cell">
+        <v-avatar
+          size="36"
+          rounded="lg"
+          class="bg-grey-lighten-4 border flex-shrink-0"
+        >
+          <v-img v-if="item.image_url" :src="item.image_url" cover />
+          <v-icon v-else icon="mdi-package-variant" size="16" color="grey" />
+        </v-avatar>
+        <div>
+          <div class="text-body-medium font-weight-bold">{{ item.name }}</div>
+          <div class="text-body-small text-medium-emphasis">
+            {{ item.sku ?? '—' }}
           </div>
         </div>
-      </template>
+      </div>
+    </template>
 
-      <template #item.category="{ item }">
-        <span class="text-body-small">{{ item.category ?? '—' }}</span>
-      </template>
+    <template #item.category="{ item }">
+      <span class="text-body-small">{{ item.category ?? '—' }}</span>
+    </template>
 
-      <template #item.stock_quantity="{ item }">
-        <div class="d-flex align-center gap-1">
-          <span
-            class="font-weight-black"
-            :class="stockClass(item.stock_status)"
-          >
-            {{ item.stock_quantity }}
-          </span>
-          <span class="text-body-small text-medium-emphasis">{{ item.unit }}</span>
-        </div>
-        <v-progress-linear
-          v-if="item.reorder_level"
-          :model-value="
-            Math.min(
-              (item.stock_quantity / (item.reorder_level * 2)) * 100,
-              100
-            )
-          "
-          :color="statusColor(item.stock_status)"
-          height="3"
-          rounded
-          class="mt-1"
-        />
-      </template>
-
-      <template #item.reorder_level="{ item }">
-        <span class="text-body-medium">{{ item.reorder_level ?? '—' }}</span>
-      </template>
-
-      <template #item.cost_price="{ item }">
-        <span class="text-body-medium">{{ format(item.cost_price) }}</span>
-      </template>
-
-      <template #item.retail_price="{ item }">
-        <span class="text-body-medium">{{ format(item.retail_price) }}</span>
-      </template>
-
-      <template #item.stock_value="{ item }">
-        <span class="font-weight-bold">{{ format(item.stock_value) }}</span>
-      </template>
-
-      <template #item.retail_value="{ item }">
-        <span class="text-success font-weight-bold">
-          {{ format(item.retail_value) }}
-        </span>
-      </template>
-
-      <template #item.stock_status="{ item }">
-        <v-chip
-          size="x-small"
-          rounded="lg"
-          variant="tonal"
-          :color="statusColor(item.stock_status)"
-          :prepend-icon="statusIcon(item.stock_status)"
+    <template #item.stock_quantity="{ item }">
+      <div class="d-flex align-center gap-1">
+        <span
+          class="font-weight-black"
+          :class="stockClass(item.stock_status)"
         >
-          {{ statusLabel(item.stock_status) }}
-        </v-chip>
-      </template>
+          {{ item.stock_quantity }}
+        </span>
+        <span class="text-body-small text-medium-emphasis">{{ item.unit }}</span>
+      </div>
+      <v-progress-linear
+        v-if="item.reorder_level"
+        :model-value="
+          Math.min(
+            (item.stock_quantity / (item.reorder_level * 2)) * 100,
+            100
+          )
+        "
+        :color="statusColor(item.stock_status)"
+        height="3"
+        rounded
+        class="mt-1"
+      />
+    </template>
 
-      <template #no-data>
-        <div class="empty-state">
-          <v-icon
-            icon="mdi-package-variant-remove"
-            size="48"
-            color="grey-lighten-2"
-          />
-          <div class="text-body-medium text-grey mt-2">{{$t('products.empty')}}</div>
-        </div>
-      </template>
-    </v-data-table>
-  </div>
+    <template #item.reorder_level="{ item }">
+      <span class="text-body-medium">{{ item.reorder_level ?? '—' }}</span>
+    </template>
+
+    <template #item.cost_price="{ item }">
+      <span class="text-body-medium">{{ format(item.cost_price) }}</span>
+    </template>
+
+    <template #item.retail_price="{ item }">
+      <span class="text-body-medium">{{ format(item.retail_price) }}</span>
+    </template>
+
+    <template #item.stock_value="{ item }">
+      <span class="font-weight-bold">{{ format(item.stock_value) }}</span>
+    </template>
+
+    <template #item.retail_value="{ item }">
+      <span class="text-success font-weight-bold">
+        {{ format(item.retail_value) }}
+      </span>
+    </template>
+
+    <template #item.stock_status="{ item }">
+      <v-chip
+        size="x-small"
+        rounded="lg"
+        variant="tonal"
+        :color="statusColor(item.stock_status)"
+        :prepend-icon="statusIcon(item.stock_status)"
+      >
+        {{ statusLabel(item.stock_status) }}
+      </v-chip>
+    </template>
+  </ReportTable>
 </template>
 
 <script setup>
   import { computed } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useCurrency } from '@/composables/useCurrency_v2.js'
+  import ReportTable from './ReportTable.vue'
 
   const { t } = useI18n()
   const { format } = useCurrency()
@@ -246,18 +200,11 @@
 </script>
 
 <style scoped>
-  .filter-bar {
-    padding: 16px 16px 8px;
-  }
   .product-cell {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 4px 0;
-  }
-  .empty-state {
-    text-align: center;
-    padding: 40px 0;
   }
   .gap-1 {
     gap: 4px;
