@@ -1374,7 +1374,8 @@
       "visibility": "Visibility",
       "productImage": "Product Image",
       "businessType": "Business Type",
-      "inventoryAndStock": "Inventory & Stock"
+      "inventoryAndStock": "Inventory & Stock",
+      "branchPricing": "Branch Pricing & Availability"
     },
     "step": {
       "basics": "Basics",
@@ -1404,6 +1405,14 @@
     "messages": {
       "updated": "Product updated successfully",
       "created": "Product created successfully"
+    },
+    "branchOverride": {
+      "subtitle": "Override this product's price or hide it entirely at a specific branch. Leave the price blank to keep the default price everywhere. Changes here save together with the \"Save changes\" button below.",
+      "priceLabel": "Override price",
+      "availableLabel": "Available at this branch",
+      "unitPricedHint": "This product is priced per unit — a branch override can only hide it here, not change its price.",
+      "saved": "Branch pricing & availability saved",
+      "saveFailed": "Failed to save branch pricing & availability"
     }
   },
   "suppliers": {
@@ -2084,7 +2093,6 @@
       "printer_browser": "This computer's default printer (browser)",
       "printer_network_soon": "Network printer — coming soon",
       "label_size": "Label size",
-
       "receipt_title": "Customer receipt",
       "receipt_hint": "Prints the bill (Print Bill) and the receipt (after Pay).",
       "auto_print_after_payment": "Auto print receipt after payment",
@@ -2092,13 +2100,10 @@
       "show_logo": "Show logo",
       "footer_en": "Footer text (English)",
       "footer_km": "Footer text (Khmer)",
-
       "kitchen_title": "Kitchen tickets",
       "kitchen_hint": "Prints a prep ticket for the categories below whenever an order is sent to the kitchen.",
-
       "bar_title": "Bar / barista tickets",
       "bar_hint": "Prints a separate ticket for drinks/bar categories, so the barista isn't reading the kitchen's ticket.",
-
       "labels_title": "Cup labels (stickers)",
       "labels_hint": "Prints one sticker per cup (quantity 2 → 2 labels), for the categories below."
     },

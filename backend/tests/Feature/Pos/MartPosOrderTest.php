@@ -135,6 +135,85 @@ class MartPosOrderTest extends TestCase
         $this->assertSame($customer->id, $order->customer_id);
     }
 
+    public function test_checkout_charges_the_branchs_override_price_not_the_base_price(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id); // base_price 8.0
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branch->id,
+            'product_id' => $product->id,
+            'override_price' => 6.5,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 2],
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        // 2 x $6.50 override, not 2 x $8.00 base_price.
+        $this->assertSame(13.0, (float) $data['subtotal']);
+    }
+
+    public function test_checkout_rejects_a_product_marked_unavailable_at_this_branch(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branch->id,
+            'product_id' => $product->id,
+            'is_available' => false,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $data = $response->getData(true);
+        $this->assertFalse($data['success']);
+        $this->assertStringContainsString('not available at this branch', $data['errors'][0]);
+    }
+
+    public function test_a_different_branch_without_the_override_still_charges_base_price(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branchA = $this->makeBranch($tenant);
+        $branchB = Branch::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Second Branch',
+            'address_line1' => '456 Side St',
+            'city' => 'Phnom Penh',
+        ]);
+        $product = $this->makeProduct($tenant->id);
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branchA->id,
+            'product_id' => $product->id,
+            'override_price' => 6.5,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branchB->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $this->assertSame(8.0, (float) $response->getData(true)['data']['subtotal']);
+    }
+
     public function test_a_walk_in_sale_with_no_customer_still_succeeds(): void
     {
         [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');

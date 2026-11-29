@@ -197,6 +197,83 @@ class CoffeePosOrderTest extends TestCase
         ]);
     }
 
+    public function test_checkout_charges_the_branchs_override_price_not_the_base_price(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id); // base_price 4.5
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branch->id,
+            'product_id' => $product->id,
+            'override_price' => 3.0,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 2],
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        // 2 x $3.00 override, not 2 x $4.50 base_price.
+        $this->assertSame(6.0, (float) $data['subtotal']);
+    }
+
+    public function test_checkout_rejects_a_product_marked_unavailable_at_this_branch(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branch->id,
+            'product_id' => $product->id,
+            'is_available' => false,
+        ]);
+
+        $this->expectException(HttpResponseException::class);
+
+        $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+    }
+
+    public function test_a_different_branch_without_the_override_still_charges_base_price(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branchA = $this->makeBranch($tenant);
+        $branchB = Branch::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Second Branch',
+            'address_line1' => '456 Side St',
+            'city' => 'Phnom Penh',
+        ]);
+        $product = $this->makeProduct($tenant->id);
+
+        \App\Models\BranchProductOverride::create([
+            'branch_id' => $branchA->id,
+            'product_id' => $product->id,
+            'override_price' => 3.0,
+        ]);
+
+        $response = $this->submit([
+            'branch_id' => $branchB->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $this->assertSame(4.5, $response->getData(true)['data']['subtotal']);
+    }
+
     public function test_selected_modifier_options_add_their_price_adjustment_to_the_unit_price(): void
     {
         [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');

@@ -1131,6 +1131,15 @@
                   </div>
                 </v-card-text>
               </v-card>
+
+              <!-- ── Branch pricing & availability (edit only) ────────── -->
+              <BranchOverridesCard
+                v-if="isEdit && form.id"
+                ref="branchOverridesRef"
+                :product-id="form.id"
+                :base-price="form.base_price ?? 0"
+                :allow-price-override="isFoodProduct || form.units.length === 0"
+              />
             </v-col>
 
             <!-- ── Live preview card ─────────────────────────────────── -->
@@ -1225,6 +1234,7 @@
   import { BUSINESS_TYPES } from '@/constants/businessTypes'
   import AppPageHeader from '@/components/customs/AppPageHeader.vue'
   import ProductImageUpload from '@/components/products/ProductImageUpload.vue'
+  import BranchOverridesCard from '@/components/products/BranchOverridesCard.vue'
   import { useCurrency } from '@/composables/useCurrency_v2.js'
   // ── Router ─────────────────────────────────────────────────────────────────────
   const route = useRoute()
@@ -1261,6 +1271,7 @@
   const highestStepReached = ref(1)
   const step1Ref = ref(null)
   const step2Ref = ref(null)
+  const branchOverridesRef = ref(null)
 
   // ── Form ───────────────────────────────────────────────────────────────────────
   const commonUnits = [
@@ -1668,6 +1679,16 @@
     try {
       if (isEdit.value) {
         await productStore.updateProductV2(form.value.id, payload)
+        // Branch pricing/availability is a separate resource from the
+        // product itself — flushed here so the page's one save button
+        // covers both, instead of the branch card needing its own
+        // (previously: edits there were silently dropped if the user only
+        // clicked this button).
+        try {
+          await branchOverridesRef.value?.flush()
+        } catch {
+          notif(t('products.branchOverride.saveFailed'), { type: 'error' })
+        }
         notif(t('products.messages.updated'), { type: 'success' })
       } else {
         await productStore.createProduct(payload)

@@ -86,11 +86,31 @@ class MartPosController extends Controller
             foreach ($request->items as $item) {
                 // Lock the product row for the duration of this transaction so a
                 // concurrent sale of the same product can't read stale stock and
-                // oversell (check-then-decrement race).
-                $product     = Product::lockForUpdate()->findOrFail($item['product_id']);
+                // oversell (check-then-decrement race). branchOverrides is
+                // eager-loaded (scoped to THIS branch) so checkout honors the
+                // exact same per-branch price/availability the POS product
+                // grid (products()) just showed the cashier — this used to
+                // silently fall back to base_price here, charging the wrong
+                // amount whenever a branch override was set.
+                $product = Product::with(['branchOverrides' => fn($q) => $q->where('branch_id', $branch->id)])
+                    ->lockForUpdate()
+                    ->findOrFail($item['product_id']);
                 $productUnit = isset($item['product_unit_id'])
                     ? ProductUnit::findOrFail($item['product_unit_id'])
                     : null;
+
+                // branch_product_overrides.override_price is a single flat
+                // price, with no concept of per-unit pricing — it only ever
+                // applies to the no-unit (simple) price path below, same as
+                // Coffee POS's base_price. A unit's own retail_price/
+                // wholesale_price (ProductUnit::priceFor()) is unaffected,
+                // there being no sensible way to derive a per-unit override
+                // from one flat number.
+                $branchOverride = $product->branchOverrides->first();
+                if ($branchOverride?->is_available === false) {
+                    $stockErrors[] = "'{$product->name}' is not available at this branch.";
+                    continue;
+                }
 
                 // ── Per-item customer type ─────────────────────────────────
                 $itemCustomerType = $item['customer_type'] ?? $customerType;
@@ -109,7 +129,7 @@ class MartPosController extends Controller
                     $qtyPerBase = (float) $productUnit->qty_per_base;
                     $unitName   = $productUnit->unit_label ?? $productUnit->unit_name;
                 } else {
-                    $unitPrice  = (float) ($product->selling_price ?? $product->base_price ?? 0);
+                    $unitPrice  = (float) ($branchOverride?->override_price ?? $product->base_price ?? 0);
                     $qtyPerBase = 1;
                     $unitName   = $product->unit ?? 'pcs';
                 }
@@ -355,10 +375,10 @@ class MartPosController extends Controller
         // branch_id only resolves the tenant above — this is the actual
         // per-branch scoping: branch_product_overrides can hide a product
         // at this branch (is_available=false) or re-price it
-        // (override_price), same table Order::createFromPos() already
-        // reads via Product::getPriceForBranch() at checkout. Eager-loaded
-        // (not getPriceForBranch() per row) to avoid an N+1 over up to
-        // 10000 products.
+        // (override_price), same table storeOrders() below reads at
+        // checkout so what the cashier sees here is what actually gets
+        // charged. Eager-loaded (not a per-row query) to avoid an N+1
+        // over up to 10000 products.
         $products = Product::with([
             'activeUnits',
             'category:id,name,is_lid_exchange',

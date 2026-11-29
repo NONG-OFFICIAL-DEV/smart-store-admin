@@ -102,7 +102,20 @@ class CoffeePOSorderController extends Controller
             $itemsData = [];
 
             foreach ($request->items as $item) {
-                $product = Product::findOrFail($item['product_id']);
+                $product = Product::with(['branchOverrides' => fn($q) => $q->where('branch_id', $branch->id)])
+                    ->findOrFail($item['product_id']);
+
+                // branch_product_overrides can hide a product at this
+                // specific branch (is_available=false) or re-price it
+                // (override_price) — same table Mart POS checkout reads,
+                // see MartPosController::storeOrders()'s own comment.
+                $branchOverride = $product->branchOverrides->first();
+                if ($branchOverride?->is_available === false) {
+                    abort(response()->json([
+                        'success' => false,
+                        'message' => "'{$product->name}' is not available at this branch.",
+                    ], 422));
+                }
 
                 // ── Resolve variant ────────────────────────────────────────────────
                 $variant  = isset($item['variant_id'])
@@ -131,8 +144,10 @@ class CoffeePOSorderController extends Controller
                 // Base price + variant adjustment + modifier deltas — always
                 // derived server-side. Client-submitted `items.*.price` is never
                 // trusted for billing (it would let any POS caller sell an item
-                // at an arbitrary price).
-                $unitPrice = (float) $product->base_price
+                // at an arbitrary price). branchOverride substitutes for
+                // base_price only — a variant's own price_adjustment is a
+                // delta off whatever base is used, same as Mart POS.
+                $unitPrice = (float) ($branchOverride?->override_price ?? $product->base_price)
                     + (float) ($variant?->price_adjustment ?? 0)
                     + (float) $modifierOptions->sum('price_adjustment');
 
