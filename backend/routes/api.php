@@ -10,7 +10,6 @@ use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\AdminTenantUserController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\BranchController;
-use App\Http\Controllers\Api\BranchHourController;
 
 // ── Users & Roles ──────────────────────────────────────────────────────────
 use App\Http\Controllers\Api\RoleController;
@@ -268,11 +267,6 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
     Route::post('branches/{branch}/toggle-open', [BranchController::class, 'toggleOpen'])
         ->middleware('permission:branches.manage');
     Route::prefix('branches/{branch}')->group(function () {
-        Route::get('hours',          [BranchHourController::class, 'index']);
-        Route::post('hours',         [BranchHourController::class, 'store'])->middleware('permission:branches.manage');
-        Route::put('hours/{hour}',   [BranchHourController::class, 'update'])->middleware('permission:branches.manage');
-        Route::delete('hours/{hour}', [BranchHourController::class, 'destroy'])->middleware('permission:branches.manage');
-
         Route::get('staff',          [StaffController::class, 'byBranch']);
         Route::get('orders',         [OrderController::class, 'byBranch']);
         Route::get('tables',         [TableController::class, 'byBranch']);

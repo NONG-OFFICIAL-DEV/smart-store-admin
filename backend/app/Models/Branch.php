@@ -90,11 +90,6 @@ class Branch extends BaseModel
         return $this->belongsTo(Tenant::class);
     }
 
-    public function hours()
-    {
-        return $this->hasMany(BranchHour::class);
-    }
-
     public function staff()
     {
         return $this->hasMany(Staff::class);

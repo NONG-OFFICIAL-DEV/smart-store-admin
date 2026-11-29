@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Repositories\Contracts\ActivityLogRepositoryInterface;
-use App\Repositories\Contracts\BranchHourRepositoryInterface;
 use App\Repositories\Contracts\BranchMenuRepositoryInterface;
 use App\Repositories\Contracts\BranchProductOverrideRepositoryInterface;
 use App\Repositories\Contracts\BranchRepositoryInterface;
@@ -49,7 +48,6 @@ use App\Repositories\Contracts\TenantRepositoryInterface;
 use App\Repositories\Contracts\TenantSubscriptionRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use App\Repositories\Eloquent\ActivityLogRepository;
-use App\Repositories\Eloquent\BranchHourRepository;
 use App\Repositories\Eloquent\BranchMenuRepository;
 use App\Repositories\Eloquent\BranchProductOverrideRepository;
 use App\Repositories\Eloquent\BranchRepository;
@@ -117,7 +115,6 @@ class RepositoryServiceProvider extends ServiceProvider
         ShiftRepositoryInterface::class => ShiftRepository::class,
         StaffShiftRepositoryInterface::class => StaffShiftRepository::class,
         BranchRepositoryInterface::class => BranchRepository::class,
-        BranchHourRepositoryInterface::class => BranchHourRepository::class,
         BranchMenuRepositoryInterface::class => BranchMenuRepository::class,
         BranchProductOverrideRepositoryInterface::class => BranchProductOverrideRepository::class,
         TableRepositoryInterface::class => TableRepository::class,
