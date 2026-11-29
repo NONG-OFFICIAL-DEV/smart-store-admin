@@ -195,6 +195,33 @@
           {{ t('btn.close') }}
         </v-btn>
         <v-spacer />
+        <v-menu v-if="detailOrder">
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              variant="tonal"
+              rounded="lg"
+              prepend-icon="mdi-printer-outline"
+              :loading="!!reprintingRole"
+              v-bind="menuProps"
+            >
+              {{ t('orders_admin.reprint.button') }}
+            </v-btn>
+          </template>
+          <v-list density="compact">
+            <v-list-item @click="reprintReceipt">
+              <v-list-item-title>{{ t('orders_admin.reprint.receipt') }}</v-list-item-title>
+            </v-list-item>
+            <v-list-item @click="reprintRole('kitchen')">
+              <v-list-item-title>{{ t('orders_admin.reprint.kitchen') }}</v-list-item-title>
+            </v-list-item>
+            <v-list-item @click="reprintRole('bar')">
+              <v-list-item-title>{{ t('orders_admin.reprint.bar') }}</v-list-item-title>
+            </v-list-item>
+            <v-list-item @click="reprintRole('labels')">
+              <v-list-item-title>{{ t('orders_admin.reprint.labels') }}</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-menu>
         <v-btn
           v-if="detailOrder && !detailOrder.payment"
           color="primary"
@@ -234,7 +261,16 @@
   import { useCurrency } from '@/composables/useCurrency_v2.js'
   import { getEcho } from '@/utils/echo'
   import { playNewOrderSound } from '@/utils/playNewOrderSound'
+  import { useAppUtils } from '@/composables/useAppUtils'
+  import {
+    useReceipt,
+    printReceiptBrowser,
+    printTicketBrowser,
+    printLabelBrowser,
+    splitTicketItemsByRole
+  } from '@/utils/printReceipt'
   const { format } = useCurrency()
+  const { notif } = useAppUtils()
 
   const { t } = useI18n()
   const orderStore = useOrderStore()
@@ -357,6 +393,121 @@
   function onSettled(order) {
     detailOrder.value = order
     tableRef.value?.refresh()
+  }
+
+  // ── Reprint (receipt / kitchen / bar / cup labels) ──────────────────────
+  // {label, value, price} shape formatItemOptions()/the templates expect —
+  // same conversion BillDrawer.vue/tables/PaymentDialog.vue use for the
+  // same modifiers shape OrderController::formatOrder() returns.
+  function itemCustomizations(item) {
+    const list = []
+    if (item.variant_name) list.push({ label: 'Size', value: item.variant_name })
+    for (const m of item.modifiers ?? []) list.push({ value: m.name, price: m.price })
+    return list
+  }
+
+  function buildReprintReceiptData(order) {
+    return {
+      order_number: order.order_number,
+      queue_number_display: order.queue_number ? `#${order.queue_number}` : null,
+      order_type: order.order_type,
+      table_number: order.table?.number,
+      branch_name: order.branch?.name,
+      branch_address: order.branch?.address_line1,
+      branch_phone: order.branch?.phone,
+      cashier: order.cashier,
+      customer_name: order.customer?.name,
+      date: formatDateTime(order.created_at),
+      items: (order.items ?? []).map(i => ({
+        name: i.product_name,
+        unit: i.unit_name,
+        qty: i.quantity,
+        unit_price: i.unit_price,
+        total_price: i.total_price,
+        note: i.notes,
+        customizations: itemCustomizations(i)
+      })),
+      subtotal: order.subtotal,
+      discount: order.discount_amount,
+      tax: order.tax_amount,
+      service_charge: order.service_charge_amount,
+      total: order.total_amount,
+      payment_method: order.payment?.method,
+      cash_tendered: order.payment?.cash_tendered,
+      change_given: order.payment?.change_given,
+      received_amounts: order.payment?.received_amounts,
+      exchange_rate: order.payment?.exchange_rate
+    }
+  }
+
+  function buildReprintTicket(order) {
+    return {
+      order_number: order.order_number,
+      queue_number_display: order.queue_number ? `#${order.queue_number}` : null,
+      order_type: order.order_type,
+      table_number: order.table?.number,
+      branch_name: order.branch?.name,
+      time: formatDateTime(order.created_at),
+      date: formatDateTime(order.created_at),
+      notes: order.notes,
+      items: (order.items ?? []).map(i => ({
+        name: i.product_name,
+        quantity: i.quantity,
+        customizations: itemCustomizations(i),
+        note: i.notes,
+        category_id: i.category_id
+      }))
+    }
+  }
+
+  const { print: printThermal, printTicket } = useReceipt()
+  const reprintingRole = ref(null)
+
+  async function reprintReceipt() {
+    reprintingRole.value = 'receipt'
+    try {
+      const data = buildReprintReceiptData(detailOrder.value)
+      const printerName = detailOrder.value?.branch?.printer_name
+      const ok = printerName ? await printThermal(data, printerName) : false
+      if (!ok) await printReceiptBrowser(data, 'receipt')
+      notif(t('orders_admin.reprint.printed'), { type: 'success' })
+    } catch (e) {
+      console.warn('[OrdersManagement] receipt reprint failed:', e)
+      notif(t('orders_admin.reprint.failed'), { type: 'error' })
+    } finally {
+      reprintingRole.value = null
+    }
+  }
+
+  // Splits by the SAME Settings > Printing category assignment the live
+  // order used (splitTicketItemsByRole) — a role with nothing assigned to
+  // it here (or disabled entirely) reprints nothing, same "no empty
+  // tickets" rule as the live checkout print flow.
+  async function reprintRole(role) {
+    reprintingRole.value = role
+    try {
+      const ticket = buildReprintTicket(detailOrder.value)
+      const settings = detailOrder.value?.branch?.printing_settings
+      const items = splitTicketItemsByRole(ticket.items, settings)[role]
+      if (!items.length) {
+        notif(t('orders_admin.reprint.no_items'), { type: 'warning' })
+        return
+      }
+      const roleTicket = { ...ticket, items }
+      if (role === 'labels') {
+        await printLabelBrowser(roleTicket, settings?.labels?.label_size)
+      } else {
+        const printerName = detailOrder.value?.branch?.printer_name
+        const ok = await printTicket(roleTicket, printerName, role)
+        if (!ok) await printTicketBrowser(roleTicket, role)
+      }
+      notif(t('orders_admin.reprint.printed'), { type: 'success' })
+    } catch (e) {
+      console.warn(`[OrdersManagement] ${role} reprint failed:`, e)
+      notif(t('orders_admin.reprint.failed'), { type: 'error' })
+    } finally {
+      reprintingRole.value = null
+    }
   }
 
   // ── Live push (new order placed from the e-menu) ───────────────────────

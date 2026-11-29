@@ -57,6 +57,11 @@ const ORDER_TYPE_LABEL = {
   takeaway: 'យកទៅ / Takeaway',
   delivery: 'ដឹកជញ្ជូន / Delivery'
 }
+// Kitchen/bar ticket title — same template, same layout, just the one
+// word (and which items were routed to it) differs between roles. See
+// Settings > Printing for the category-to-role assignment this titling
+// is driven by.
+const TICKET_ROLE_TITLE = { kitchen: 'KITCHEN', bar: 'BAR' }
 const PAY_LABEL = {
   cash: 'សាច់ប្រាក់ / Cash',
   card: 'កាត / Card',
@@ -289,6 +294,46 @@ function buildTotals(r) {
   const change = parseFloat(r.change_given ?? 0)
   const payLbl = PAY_LABEL[r.payment_method] ?? r.payment_method ?? '-'
   return { items, subtotal, discount, tax, serviceCharge, total, cash, change, payLbl }
+}
+
+// Resolves which role ticket each order_ticket item belongs to, from
+// Settings > Printing's category assignment (branch.printing_settings).
+// Kitchen/bar are mutually exclusive per item — a category in BOTH lists
+// (the Settings page's own overlap warning) or in NEITHER resolves to
+// kitchen, same "unassigned defaults to kitchen" rule as the Settings
+// page describes. Labels is a separate/orthogonal list — an item can
+// print on a role ticket AND a cup label at the same time. A disabled
+// role gets an empty array (never redirects its items elsewhere), so the
+// caller's "skip a role with no items" check also naturally covers "this
+// role is off".
+export function splitTicketItemsByRole(items, printingSettings) {
+  const settings = printingSettings ?? {}
+  const kitchenCfg = settings.kitchen ?? {}
+  const barCfg = settings.bar ?? {}
+  const labelsCfg = settings.labels ?? {}
+
+  const kitchenIds = new Set(kitchenCfg.category_ids ?? [])
+  const barIds = new Set(barCfg.category_ids ?? [])
+  const labelIds = new Set(labelsCfg.category_ids ?? [])
+
+  const kitchenItems = []
+  const barItems = []
+  const labelItems = []
+
+  for (const item of items ?? []) {
+    const categoryId = item.category_id
+    const isBar = categoryId != null && barIds.has(categoryId) && !kitchenIds.has(categoryId)
+    if (isBar) barItems.push(item)
+    else kitchenItems.push(item)
+
+    if (categoryId != null && labelIds.has(categoryId)) labelItems.push(item)
+  }
+
+  return {
+    kitchen: kitchenCfg.enabled ? kitchenItems : [],
+    bar: barCfg.enabled ? barItems : [],
+    labels: labelsCfg.enabled ? labelItems : []
+  }
 }
 
 // Only USD/KHR are wired up anywhere in this app today (tenant currency
@@ -1040,7 +1085,7 @@ export async function printReceiptBrowser(receipt, mode) {
 //   time, date, notes, items: [{ name, quantity, customizations, note }] }.
 // Shares the same low-level canvas/ESC-POS helpers as the receipt above.
 // ─────────────────────────────────────────────────────────────────────────────
-function buildTicketBytes(tk) {
+function buildTicketBytes(tk, role = 'kitchen') {
   const bytes = []
   const b = arr => bytes.push(...arr)
   const t = str => {
@@ -1053,7 +1098,7 @@ function buildTicketBytes(tk) {
 
   b([E, 0x40]) // INIT
   b([E, 0x61, 0x01]) // center
-  img('KITCHEN TICKET', { bold: true, fontSize: 30, align: 'center' })
+  img(TICKET_ROLE_TITLE[role] ?? TICKET_ROLE_TITLE.kitchen, { bold: true, fontSize: 30, align: 'center' })
   t(dLine())
 
   if (tk.queue_number_display) {
@@ -1090,7 +1135,7 @@ function buildTicketBytes(tk) {
   return new Uint8Array(bytes)
 }
 
-function buildTicketPng(tk) {
+function buildTicketPng(tk, role = 'kitchen') {
   const measure = document.createElement('canvas').getContext('2d')
   const ops = []
 
@@ -1150,7 +1195,7 @@ function buildTicketPng(tk) {
     })
   }
 
-  addCentered('KITCHEN TICKET', { bold: true, fontSize: 30 })
+  addCentered(TICKET_ROLE_TITLE[role] ?? TICKET_ROLE_TITLE.kitchen, { bold: true, fontSize: 30 })
   addDivider()
   if (tk.queue_number_display) {
     addCentered(tk.queue_number_display, { bold: true, fontSize: 60 })
@@ -1193,8 +1238,8 @@ function buildTicketPng(tk) {
   return canvas.toDataURL('image/png').split(',')[1]
 }
 
-function buildTicketHtml(tk) {
-  let body = '<div class="center"><div class="title">KITCHEN TICKET</div></div><hr>'
+function buildTicketHtml(tk, role = 'kitchen') {
+  let body = `<div class="center"><div class="title">${escapeHtml(TICKET_ROLE_TITLE[role] ?? TICKET_ROLE_TITLE.kitchen)}</div></div><hr>`
   if (tk.queue_number_display) {
     body += `<div class="center"><div class="queue-number">${escapeHtml(tk.queue_number_display)}</div><div class="queue-label">លេខរងចាំ / Ticket No.</div></div><hr>`
   }
@@ -1225,7 +1270,7 @@ function buildTicketHtml(tk) {
 
 // Browser/iframe fallback for the kitchen ticket — mirrors
 // printReceiptBrowser() exactly, just pointed at buildTicketHtml().
-export async function printTicketBrowser(ticket) {
+export async function printTicketBrowser(ticket, role = 'kitchen') {
   if (!ticket) return false
 
   const iframe = document.createElement('iframe')
@@ -1239,7 +1284,115 @@ export async function printTicketBrowser(ticket) {
 
   const doc = iframe.contentDocument
   doc.open()
-  doc.write(buildTicketHtml(ticket))
+  doc.write(buildTicketHtml(ticket, role))
+  doc.close()
+
+  await new Promise(resolve => {
+    if (doc.readyState === 'complete') resolve()
+    else iframe.addEventListener('load', resolve, { once: true })
+  })
+
+  try {
+    if (doc.fonts?.ready) await doc.fonts.ready
+  } catch (_) {
+    // Font-loading failure shouldn't block printing.
+  }
+
+  iframe.contentWindow.focus()
+  iframe.contentWindow.print()
+  setTimeout(() => iframe.remove(), 1000)
+  return true
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cup labels (stickers) — Settings > Printing's "Cup labels" role.
+// Browser print only, no WebUSB/QZ path: those two transports both speak
+// ESC/POS raster commands to a receipt-style printer, but a real label
+// printer uses a different protocol (TSPL/ZPL) — that's real future work
+// (see Settings > Printing's "Network printer — coming soon" note), not
+// something this raster pipeline can honestly support today.
+// ─────────────────────────────────────────────────────────────────────────────
+const LABEL_DIMENSIONS = {
+  '40x30': { w: 40, h: 30 },
+  '50x30': { w: 50, h: 30 },
+  '58x40': { w: 58, h: 40 }
+}
+
+// Consumes the same order_ticket shape as the kitchen/bar ticket
+// (tk.items[].{name, quantity, customizations, note}) plus tk.branch_name —
+// one label PER PHYSICAL CUP (quantity 2 -> 2 labels, "1/2"/"2/2"), using
+// the same shared option formatter (bare values, " • ") as the receipt.
+function buildLabelHtml(tk, labelSize = '40x30') {
+  const { w, h } = LABEL_DIMENSIONS[labelSize] ?? LABEL_DIMENSIONS['40x30']
+
+  const labels = []
+  for (const item of tk.items ?? []) {
+    const qty = Math.max(1, Number(item.quantity) || 1)
+    const optionsLine = formatItemOptions(item, { style: 'receipt' })
+    for (let i = 1; i <= qty; i++) labels.push({ item, index: i, total: qty, optionsLine })
+  }
+
+  const body = labels
+    .map(({ item, index, total, optionsLine }, i) => {
+      const pageBreak = i < labels.length - 1 ? ' style="page-break-after: always"' : ''
+      return `<div class="label-page"${pageBreak}>
+        ${tk.branch_name ? `<div class="label-shop">${escapeHtml(tk.branch_name)}</div>` : ''}
+        <div class="label-ticket">${escapeHtml(tk.queue_number_display ?? tk.order_number ?? '')}</div>
+        <div class="label-item">${escapeHtml(item.name)}</div>
+        ${optionsLine ? `<div class="label-options">${escapeHtml(optionsLine)}</div>` : ''}
+        ${item.note ? `<div class="label-note">Note: ${escapeHtml(item.note)}</div>` : ''}
+        <div class="label-footer"><span>${index}/${total}</span><span>${escapeHtml(tk.time ?? '')}</span></div>
+      </div>`
+    })
+    .join('')
+
+  return `<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap">
+<style>
+  @page { size: ${w}mm ${h}mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: 'Inter', 'Noto Sans Khmer', Arial, sans-serif; color: #000; }
+  .label-page {
+    width: ${w}mm;
+    height: ${h}mm;
+    padding: 1.5mm 2mm;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .label-shop { font-size: 9px; font-weight: 500; }
+  .label-ticket { font-size: 10px; font-weight: 600; margin-bottom: 1px; }
+  .label-item { font-size: 11px; font-weight: 700; line-height: 1.2; }
+  .label-options { font-size: 9px; font-weight: 500; margin-top: 1px; white-space: normal; }
+  .label-note { font-size: 9px; font-weight: 500; margin-top: 1px; }
+  .label-footer {
+    margin-top: auto;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 600;
+  }
+</style>
+</head><body>${body}</body></html>`
+}
+
+// Same hidden-iframe mechanics as printReceiptBrowser()/printTicketBrowser().
+export async function printLabelBrowser(ticket, labelSize = '40x30') {
+  if (!ticket) return false
+
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentDocument
+  doc.open()
+  doc.write(buildLabelHtml(ticket, labelSize))
   doc.close()
 
   await new Promise(resolve => {
@@ -1366,7 +1519,7 @@ export function useReceipt() {
   }
 
   // ── Print kitchen ticket via WebUSB ───────────────────────────────────────
-  async function printUsbTicket(ticket, _retry = false) {
+  async function printUsbTicket(ticket, role = 'kitchen', _retry = false) {
     if (!usbConnected.value || !usbDevice.value) {
       const reconnected = await autoConnectUsb({ usbDevice, usbConnected, printMethod })
       if (!reconnected) {
@@ -1375,7 +1528,7 @@ export function useReceipt() {
       }
     }
     await ensureFontsLoaded()
-    const bytes = buildTicketBytes(ticket)
+    const bytes = buildTicketBytes(ticket, role)
     const CHUNK = 64
     try {
       for (let i = 0; i < bytes.length; i += CHUNK) {
@@ -1388,22 +1541,22 @@ export function useReceipt() {
       if (!_retry) {
         console.warn('[useReceipt] USB error (ticket), retrying once...', e.message)
         await new Promise(r => setTimeout(r, 600))
-        return printUsbTicket(ticket, true)
+        return printUsbTicket(ticket, role, true)
       }
       error.value = 'disconnected'
       return false
     }
   }
 
-  // ── Print kitchen ticket via QZ Tray ──────────────────────────────────────
-  async function printQzTicket(ticket, printerName) {
+  // ── Print kitchen/bar ticket via QZ Tray ───────────────────────────────────
+  async function printQzTicket(ticket, printerName, role = 'kitchen') {
     const qz = await getQz()
     if (!qz) throw new Error('QZ Tray not loaded. Make sure qz-tray is installed.')
     if (!qz.websocket.isActive()) await qz.websocket.connect()
     const printer = await qz.printers.find(printerName)
     const config = qz.configs.create(printer)
     await ensureFontsLoaded()
-    const png = buildTicketPng(ticket)
+    const png = buildTicketPng(ticket, role)
     await qz.print(config, [
       { type: 'raw', format: 'command', data: '\x1B\x40' },
       {
@@ -1482,7 +1635,7 @@ export function useReceipt() {
   // ── Auto-detect and print a kitchen/barista ticket ────────────────────────
   // Same USB→QZ auto-detect as print(), kept separate since a ticket (no
   // prices/payment) is a different document from the customer receipt.
-  const printTicket = async (ticket, printerName) => {
+  const printTicket = async (ticket, printerName, role = 'kitchen') => {
     if (!ticket) {
       error.value = 'No ticket data'
       return false
@@ -1492,7 +1645,7 @@ export function useReceipt() {
     try {
       if (usbSupported) {
         printMethod.value = 'usb'
-        if (await printUsbTicket(ticket)) return true
+        if (await printUsbTicket(ticket, role)) return true
         error.value = null
       }
       if (isAndroid()) {
@@ -1504,7 +1657,7 @@ export function useReceipt() {
         return false
       }
       printMethod.value = 'qz'
-      return await printQzTicket(ticket, printerName)
+      return await printQzTicket(ticket, printerName, role)
     } catch (e) {
       error.value = e.message ?? 'Print failed'
       console.error('[useReceipt]', e)

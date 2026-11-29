@@ -8,6 +8,43 @@ use App\Models\Scopes\TenantScope;
 #[ScopedBy(TenantScope::class)]
 class Branch extends BaseModel
 {
+    // Shape of `printing_settings` — merged under whatever's actually
+    // stored (see BranchResource) so a branch created before a given
+    // role/option existed still gets a sane default instead of null.
+    // category_ids holds Category ids; a category in neither kitchen nor
+    // bar's list prints on the kitchen ticket by default (resolved at
+    // print time, not stored here).
+    public const DEFAULT_PRINTING_SETTINGS = [
+        'receipt' => [
+            'auto_print_after_payment' => true,
+            'copies' => 1,
+            'paper_size' => '80mm',
+            'show_logo' => true,
+            'footer_text_en' => '',
+            'footer_text_km' => '',
+        ],
+        'kitchen' => [
+            'enabled' => false,
+            'category_ids' => [],
+            'auto_print' => true,
+            'copies' => 1,
+            'paper_size' => '80mm',
+        ],
+        'bar' => [
+            'enabled' => false,
+            'category_ids' => [],
+            'auto_print' => true,
+            'copies' => 1,
+            'paper_size' => '80mm',
+        ],
+        'labels' => [
+            'enabled' => false,
+            'category_ids' => [],
+            'label_size' => '40x30',
+            'auto_print' => true,
+        ],
+    ];
+
     protected $fillable = [
         'tenant_id',
         'name',
@@ -31,6 +68,7 @@ class Branch extends BaseModel
         'customer_display_settings',
         'kitchen_ticket_enabled',
         'kitchen_auto_serve_hours',
+        'printing_settings',
     ];
 
     protected $casts = [
@@ -43,6 +81,7 @@ class Branch extends BaseModel
         'customer_display_settings' => 'array',
         'kitchen_ticket_enabled' => 'boolean',
         'kitchen_auto_serve_hours' => 'integer',
+        'printing_settings'    => 'array',
     ];
 
     // ─── Relationships ────────────────────────────────────────────────────────

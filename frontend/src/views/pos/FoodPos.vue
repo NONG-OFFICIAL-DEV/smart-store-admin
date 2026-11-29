@@ -303,7 +303,13 @@
   import PosProductCustomizeDialog from '@/components/pos/PosProductCustomizeDialog.vue'
   import MobileOrdersCarousel from '@/components/pos/MobileOrdersCarousel.vue'
   import { useCurrency } from '@/composables/useCurrency_v2.js'
-  import { useReceipt, printTicketBrowser } from '@/utils/printReceipt'
+  import {
+    useReceipt,
+    printTicketBrowser,
+    printReceiptBrowser,
+    printLabelBrowser,
+    splitTicketItemsByRole
+  } from '@/utils/printReceipt'
   import { AppToolbar } from '@nong-official-dev/core'
   import {
     useCustomerDisplayPublisher,
@@ -412,19 +418,71 @@
   const receipt = ref(null)
   const submitting = ref(false)
 
-  // Fire-and-forget kitchen/barista ticket print — independent of whether
-  // the customer receipt itself is enabled (a tenant may want prep tickets
-  // only, receipt only, both, or neither). A failed kitchen printer must
-  // never block checkout, so errors are swallowed here the same way
-  // useReceipt().print()'s own failures are (logged, not surfaced to the UI).
-  const { printTicket } = useReceipt()
-  async function maybePrintKitchenTicket(ticket) {
-    if (!ticket || !authStore.posSettings?.print_kitchen_ticket) return
+  // Fire-and-forget role-ticket printing (Settings > Printing) —
+  // independent of whether the customer receipt itself is enabled (a
+  // tenant may want prep tickets only, receipt only, both, or neither).
+  // One role's failure must never block another's, or checkout itself —
+  // each print is its own try/catch, same as useReceipt().print()'s own
+  // failures (logged, not surfaced as a blocking error), but each
+  // success/failure DOES get its own toast per the print-flow spec.
+  const { print: printThermal, printTicket } = useReceipt()
+
+  async function printRoleTicket(role, items, ticket, cfg) {
+    const roleTicket = { ...ticket, items }
     try {
-      const ok = await printTicket(ticket, activeBranchPrinterName.value)
-      if (!ok) await printTicketBrowser(ticket)
+      if (role === 'labels') {
+        await printLabelBrowser(roleTicket, cfg.label_size)
+      } else {
+        const copies = Math.max(1, Math.min(2, Number(cfg.copies) || 1))
+        for (let i = 0; i < copies; i++) {
+          const ok = await printTicket(roleTicket, activeBranchPrinterName.value, role)
+          if (!ok) await printTicketBrowser(roleTicket, role)
+        }
+      }
+      notif(t(`pos.printing.${role}_printed`), { type: 'success' })
     } catch (e) {
-      console.warn('[FoodPos] kitchen ticket print failed:', e)
+      console.warn(`[FoodPos] ${role} ticket print failed:`, e)
+      notif(t(`pos.printing.${role}_failed`), { type: 'error' })
+    }
+  }
+
+  // Splits the one order_ticket the backend returns into up to 3 role
+  // tickets (Settings > Printing's category assignment) and prints only
+  // the roles that are enabled, have auto-print on, AND actually have a
+  // matching item — never an empty ticket for a role with nothing to make.
+  async function maybePrintRoleTickets(ticket) {
+    if (!ticket) return
+    const settings = activeBranch.value?.printing_settings
+    const split = splitTicketItemsByRole(ticket.items, settings)
+
+    for (const role of ['kitchen', 'bar', 'labels']) {
+      const items = split[role]
+      const cfg = settings?.[role]
+      if (!items.length || cfg?.auto_print === false) continue
+      await printRoleTicket(role, items, ticket, cfg ?? {})
+    }
+  }
+
+  // "Auto print receipt after payment" (Settings > Printing's Receipt
+  // card) — a NEW capability distinct from the legacy print_customer_receipt
+  // toggle, which only controls whether PosReceiptDialog opens for a
+  // manual Print click. Both can be on at once: this prints immediately
+  // without waiting for that click; the dialog (if also enabled) still
+  // opens afterward so staff can see/reprint it. copies only applies to
+  // the thermal path — looping window.print() would pop multiple browser
+  // print dialogs instead of multiple physical copies.
+  async function maybeAutoPrintReceipt(receiptData) {
+    const cfg = activeBranch.value?.printing_settings?.receipt
+    if (!cfg?.auto_print_after_payment) return
+    const copies = Math.max(1, Math.min(2, Number(cfg.copies) || 1))
+    try {
+      for (let i = 0; i < copies; i++) {
+        const ok = await printThermal(receiptData, activeBranchPrinterName.value)
+        if (!ok) await printReceiptBrowser(receiptData, 'receipt')
+      }
+    } catch (e) {
+      console.warn('[FoodPos] receipt auto-print failed:', e)
+      notif(t('pos.printing.receipt_failed'), { type: 'error' })
     }
   }
 
@@ -758,21 +816,23 @@
             : undefined
         }))
       })
-      // Kitchen needs to prep regardless of payment timing — fires even for
-      // pay_later, independent of whether the customer receipt is enabled.
-      maybePrintKitchenTicket(data.data.prints.order_ticket)
+      // Kitchen/bar/labels need to prep regardless of payment timing —
+      // fires even for pay_later, independent of whether the customer
+      // receipt is enabled.
+      maybePrintRoleTickets(data.data.prints.order_ticket)
+
+      const receiptData = data.data.prints.receipt
 
       // Pay later collects nothing at checkout — there's no payment to
       // receipt yet, so there's nothing worth printing until someone
       // actually settles it from the Orders page.
       if (payment_method !== 'pay_later') {
-        receipt.value = data.data.prints.receipt
+        receipt.value = receiptData
         if (authStore.posSettings?.print_customer_receipt !== false) {
           receiptOpen.value = true
         }
+        maybeAutoPrintReceipt(receiptData)
       }
-
-      const receiptData = data.data.prints.receipt
       const delaySeconds =
         Number(branchCdSettings.value.thank_you_delay_seconds) || 10
 

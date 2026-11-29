@@ -179,6 +179,12 @@ class CoffeePOSorderController extends Controller
                     // real data instead of just this request's response.
                     '_modifierOptions' => $modifierOptions,
                     '_customModifierValues' => $customModifierValues,
+                    // Also in-memory only (no category_id column on
+                    // order_items) — lets buildOrderTicket() tag each
+                    // ticket item with its category so Settings > Printing's
+                    // Kitchen/Bar category assignment can split one order
+                    // across role tickets (Phase 3).
+                    '_category_id'    => $product->category_id,
                 ];
             }
 
@@ -263,7 +269,7 @@ class CoffeePOSorderController extends Controller
             foreach ($itemsData as $itemData) {
                 $modifierOptions = $itemData['_modifierOptions'];
                 $customModifierValues = $itemData['_customModifierValues'];
-                unset($itemData['_customizations'], $itemData['_modifierOptions'], $itemData['_customModifierValues']);
+                unset($itemData['_customizations'], $itemData['_modifierOptions'], $itemData['_customModifierValues'], $itemData['_category_id']);
 
                 $orderItem = OrderItem::create([
                     'order_id' => $order->id,
@@ -485,6 +491,11 @@ class CoffeePOSorderController extends Controller
                 'customizations' => $i['_customizations'] ?? [],
                 // → [{ label: "sugar", value: "No Sugar" }, { label: "variant_name", value: "M" }]
                 'note'           => $i['notes'],
+                // Lets the frontend split this one ticket into separate
+                // Kitchen/Bar tickets per Settings > Printing's category
+                // assignment (Phase 3) — unassigned categories default to
+                // the kitchen ticket there, not here.
+                'category_id'    => $i['_category_id'] ?? null,
             ]),
         ];
     }

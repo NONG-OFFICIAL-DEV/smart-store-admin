@@ -509,201 +509,6 @@
         </v-card>
 
         <!-- ── Printer ───────────────────────────────────────────────── -->
-        <v-card v-else-if="section === 'printer'" rounded="lg" class="pa-6">
-          <div class="text-body-medium text-medium-emphasis mb-5">
-            {{ t('settings_hub.printer.helper') }}
-          </div>
-
-          <template v-if="usbSupported">
-            <div class="text-body-medium font-weight-bold mb-2">
-              {{ t('settings_hub.printer.usb_section') }}
-            </div>
-            <div class="text-body-small text-medium-emphasis mb-3">
-              {{ t('settings_hub.printer.usb_hint') }}
-            </div>
-            <div
-              v-if="usbConnected"
-              class="d-flex align-center flex-wrap ga-3 mb-5"
-            >
-              <v-chip
-                color="success"
-                variant="tonal"
-                rounded="lg"
-                prepend-icon="mdi-check-circle"
-              >
-                {{ t('settings_hub.printer.usb_connected') }}
-              </v-chip>
-              <v-btn
-                variant="tonal"
-                rounded="lg"
-                prepend-icon="mdi-usb-port"
-                @click="onDisconnectUsb"
-              >
-                {{ t('settings_hub.printer.usb_disconnect') }}
-              </v-btn>
-            </div>
-            <div v-else class="mb-5">
-              <v-btn
-                color="primary"
-                variant="flat"
-                rounded="lg"
-                :loading="connectingUsb"
-                prepend-icon="mdi-usb-port"
-                @click="onConnectUsb"
-              >
-                {{ t('settings_hub.printer.usb_connect') }}
-              </v-btn>
-            </div>
-            <v-divider class="mb-5" />
-            <div class="text-body-medium font-weight-bold mb-2">
-              {{ t('settings_hub.printer.qz_section') }}
-            </div>
-            <div class="text-body-small text-medium-emphasis mb-3">
-              {{ t('settings_hub.printer.qz_hint') }}
-            </div>
-          </template>
-
-          <v-text-field
-            v-model="printerNameInput"
-            :label="t('settings_hub.printer.printer_name_label')"
-            variant="outlined"
-            density="comfortable"
-            rounded="lg"
-            prepend-inner-icon="mdi-printer-outline"
-            :placeholder="t('settings_hub.printer.printer_name_placeholder')"
-            :hint="t('settings_hub.printer.printer_name_hint')"
-            persistent-hint
-            class="mb-5"
-            style="max-width: 420px"
-          />
-
-          <v-alert
-            v-if="!selectedBranch?.printer_name"
-            type="info"
-            variant="tonal"
-            density="compact"
-            rounded="lg"
-            class="mb-5"
-          >
-            {{ t('settings_hub.printer.save_to_enable_checks') }}
-          </v-alert>
-
-          <template v-else>
-            <div class="d-flex align-center flex-wrap ga-3 mb-5">
-              <v-chip
-                :color="statusColor"
-                variant="tonal"
-                rounded="lg"
-                :prepend-icon="statusIcon"
-              >
-                {{ statusLabel }}
-              </v-chip>
-              <v-btn
-                variant="tonal"
-                rounded="lg"
-                :loading="checking"
-                prepend-icon="mdi-connection"
-                @click="runCheckConnection"
-              >
-                {{ t('settings_hub.printer.check_connection') }}
-              </v-btn>
-            </div>
-
-            <div class="d-flex flex-wrap ga-3">
-              <v-btn
-                color="primary"
-                variant="flat"
-                rounded="lg"
-                :loading="testPrinting"
-                prepend-icon="mdi-printer-check"
-                @click="sendTestPrint"
-              >
-                {{ t('settings_hub.printer.test_print') }}
-              </v-btn>
-              <v-btn
-                variant="tonal"
-                rounded="lg"
-                :loading="testingQzEncoding"
-                prepend-icon="mdi-translate"
-                @click="sendTestPrintQzEncoding"
-              >
-                {{ t('settings_hub.printer.test_qz_encoding') }}
-              </v-btn>
-            </div>
-          </template>
-        </v-card>
-
-        <!-- ── Receipt content ──────────────────────────────────────────── -->
-        <v-card v-else-if="section === 'receipt_content'" rounded="lg" class="pa-6">
-          <div class="text-body-medium text-medium-emphasis mb-5">
-            {{ t('settings_hub.receipt_content.helper') }}
-          </div>
-
-          <div class="text-body-medium font-weight-bold mb-3">
-            {{ t('settings_hub.receipt_content.printing_heading') }}
-          </div>
-          <v-row density="compact" class="mb-5">
-            <v-col
-              v-for="opt in printDocumentOptions"
-              :key="opt.key"
-              cols="12"
-              sm="6"
-              class="d-flex align-start justify-space-between ga-3"
-            >
-              <div class="flex-grow-1" style="min-width: 0">
-                <div class="text-body-medium font-weight-medium">
-                  {{ opt.label }}
-                </div>
-                <div class="text-body-small text-medium-emphasis">
-                  {{ opt.hint }}
-                </div>
-              </div>
-              <v-switch
-                v-model="form.pos_settings[opt.key]"
-                :disabled="!canEdit || saving"
-                color="primary"
-                hide-details
-                density="compact"
-                class="flex-shrink-0 mt-1 me-6"
-              />
-              <v-divider vertical class="align-self-stretch" />
-            </v-col>
-          </v-row>
-
-          <v-divider class="mb-5" />
-
-          <div class="text-body-medium font-weight-bold mb-3">
-            {{ t('settings_hub.receipt_content.fields_heading') }}
-          </div>
-          <v-row density="compact">
-            <v-col
-              v-for="opt in receiptContentOptions"
-              :key="opt.key"
-              cols="12"
-              sm="6"
-              class="d-flex align-start justify-space-between ga-3"
-            >
-              <div class="flex-grow-1" style="min-width: 0">
-                <div class="text-body-medium font-weight-medium">
-                  {{ opt.label }}
-                </div>
-                <div class="text-body-small text-medium-emphasis">
-                  {{ opt.hint }}
-                </div>
-              </div>
-              <v-switch
-                v-model="form.pos_settings[opt.key]"
-                :disabled="!canEdit || saving"
-                color="primary"
-                hide-details
-                density="compact"
-                class="flex-shrink-0 mt-1 me-6"
-              />
-              <v-divider vertical class="align-self-stretch" />
-            </v-col>
-          </v-row>
-        </v-card>
-
         <!-- ── Cash Register ─────────────────────────────────────────── -->
         <v-card v-else-if="section === 'cash_register'" rounded="lg" class="pa-6">
           <div class="text-body-medium text-medium-emphasis mb-5">
@@ -793,6 +598,670 @@
               hide-details
               style="max-width: 280px"
             />
+          </template>
+        </v-card>
+
+        <!-- ── Printing roles (per branch) ──────────────────────────────── -->
+        <v-card v-else-if="section === 'printing'" rounded="lg" class="pa-6">
+          <v-alert
+            v-if="!canEdit"
+            type="info"
+            variant="tonal"
+            density="compact"
+            rounded="lg"
+            class="mb-5"
+            :text="t('settings_hub.owner_only')"
+          />
+
+          <div v-if="!selectedBranch" class="text-body-small text-medium-emphasis">
+            {{ t('settings_hub.printing.no_branch_hint') }}
+          </div>
+          <template v-else>
+            <v-alert type="info" variant="tonal" density="compact" rounded="lg" class="mb-5">
+              {{ t('settings_hub.printing.browser_info_note') }}
+            </v-alert>
+
+            <v-alert
+              v-if="categoryOverlapNames.length"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              rounded="lg"
+              class="mb-5"
+            >
+              {{ t('settings_hub.printing.overlap_warning', { names: categoryOverlapNames.join(', ') }) }}
+            </v-alert>
+
+            <!-- One panel per role — collapsed by default so the page
+                 doesn't read as one giant scroll of switches; `multiple`
+                 so checking Kitchen against Bar's categories doesn't force
+                 closing one to see the other. -->
+            <v-expansion-panels variant="accordion" multiple rounded="lg">
+              <!-- ── Printer connection (moved from the old standalone "Printer" tab) ── -->
+              <v-expansion-panel>
+                <v-expansion-panel-title>
+                  <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.connection_title') }}</span>
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <div class="text-body-medium text-medium-emphasis mb-5">
+                    {{ t('settings_hub.printer.helper') }}
+                  </div>
+
+                  <template v-if="usbSupported">
+                    <div class="text-body-medium font-weight-bold mb-2">
+                      {{ t('settings_hub.printer.usb_section') }}
+                    </div>
+                    <div class="text-body-small text-medium-emphasis mb-3">
+                      {{ t('settings_hub.printer.usb_hint') }}
+                    </div>
+                    <div
+                      v-if="usbConnected"
+                      class="d-flex align-center flex-wrap ga-3 mb-5"
+                    >
+                      <v-chip
+                        color="success"
+                        variant="tonal"
+                        rounded="lg"
+                        prepend-icon="mdi-check-circle"
+                      >
+                        {{ t('settings_hub.printer.usb_connected') }}
+                      </v-chip>
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        prepend-icon="mdi-usb-port"
+                        @click="onDisconnectUsb"
+                      >
+                        {{ t('settings_hub.printer.usb_disconnect') }}
+                      </v-btn>
+                    </div>
+                    <div v-else class="mb-5">
+                      <v-btn
+                        color="primary"
+                        variant="flat"
+                        rounded="lg"
+                        :loading="connectingUsb"
+                        prepend-icon="mdi-usb-port"
+                        @click="onConnectUsb"
+                      >
+                        {{ t('settings_hub.printer.usb_connect') }}
+                      </v-btn>
+                    </div>
+                    <v-divider class="mb-5" />
+                    <div class="text-body-medium font-weight-bold mb-2">
+                      {{ t('settings_hub.printer.qz_section') }}
+                    </div>
+                    <div class="text-body-small text-medium-emphasis mb-3">
+                      {{ t('settings_hub.printer.qz_hint') }}
+                    </div>
+                  </template>
+
+                  <v-text-field
+                    v-model="printerNameInput"
+                    :label="t('settings_hub.printer.printer_name_label')"
+                    variant="outlined"
+                    density="comfortable"
+                    rounded="lg"
+                    prepend-inner-icon="mdi-printer-outline"
+                    :placeholder="t('settings_hub.printer.printer_name_placeholder')"
+                    :hint="t('settings_hub.printer.printer_name_hint')"
+                    persistent-hint
+                    class="mb-5"
+                    style="max-width: 420px"
+                  />
+
+                  <v-alert
+                    v-if="!selectedBranch?.printer_name"
+                    type="info"
+                    variant="tonal"
+                    density="compact"
+                    rounded="lg"
+                    class="mb-5"
+                  >
+                    {{ t('settings_hub.printer.save_to_enable_checks') }}
+                  </v-alert>
+
+                  <template v-else>
+                    <div class="d-flex align-center flex-wrap ga-3 mb-5">
+                      <v-chip
+                        :color="statusColor"
+                        variant="tonal"
+                        rounded="lg"
+                        :prepend-icon="statusIcon"
+                      >
+                        {{ statusLabel }}
+                      </v-chip>
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        :loading="checking"
+                        prepend-icon="mdi-connection"
+                        @click="runCheckConnection"
+                      >
+                        {{ t('settings_hub.printer.check_connection') }}
+                      </v-btn>
+                    </div>
+
+                    <div class="d-flex flex-wrap ga-3">
+                      <v-btn
+                        color="primary"
+                        variant="flat"
+                        rounded="lg"
+                        :loading="testPrinting"
+                        prepend-icon="mdi-printer-check"
+                        @click="sendTestPrint"
+                      >
+                        {{ t('settings_hub.printer.test_print') }}
+                      </v-btn>
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        :loading="testingQzEncoding"
+                        prepend-icon="mdi-translate"
+                        @click="sendTestPrintQzEncoding"
+                      >
+                        {{ t('settings_hub.printer.test_qz_encoding') }}
+                      </v-btn>
+                    </div>
+                  </template>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+
+              <!-- ── Legacy tenant-wide print toggles (moved from "Receipt content")
+                   — superseded by the per-branch panels below once Phase 3 wires
+                   the real print trigger to them; kept live in the meantime so
+                   nothing that currently depends on them breaks. -->
+              <v-expansion-panel>
+                <v-expansion-panel-title>
+                  <div class="d-flex align-center ga-2">
+                    <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.legacy_title') }}</span>
+                    <v-chip size="small" variant="tonal" color="warning">{{ t('settings_hub.printing.legacy_chip') }}</v-chip>
+                  </div>
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <div class="text-body-small text-medium-emphasis mb-4">{{ t('settings_hub.printing.legacy_hint') }}</div>
+                  <v-row density="compact">
+                    <v-col
+                      v-for="opt in printDocumentOptions"
+                      :key="opt.key"
+                      cols="12"
+                      sm="6"
+                      class="d-flex align-start justify-space-between ga-3"
+                    >
+                      <div class="flex-grow-1" style="min-width: 0">
+                        <div class="text-body-medium font-weight-medium">
+                          {{ opt.label }}
+                        </div>
+                        <div class="text-body-small text-medium-emphasis">
+                          {{ opt.hint }}
+                        </div>
+                      </div>
+                      <v-switch
+                        v-model="form.pos_settings[opt.key]"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                        class="flex-shrink-0 mt-1"
+                      />
+                    </v-col>
+                  </v-row>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+
+              <!-- 1. Customer receipt — always on, no switch -->
+              <v-expansion-panel>
+                <v-expansion-panel-title>
+                  <div class="d-flex align-center ga-2">
+                    <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.receipt_title') }}</span>
+                    <v-chip size="small" variant="tonal" color="primary">{{ t('settings_hub.printing.always_on') }}</v-chip>
+                  </div>
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <div class="text-body-small text-medium-emphasis mb-4">{{ t('settings_hub.printing.receipt_hint') }}</div>
+
+                  <div class="d-flex align-start justify-space-between ga-3 mb-4">
+                    <div class="flex-grow-1" style="min-width: 0">
+                      <div class="text-body-medium font-weight-medium">{{ t('settings_hub.printing.auto_print_after_payment') }}</div>
+                      <div class="text-body-small text-medium-emphasis">{{ t('settings_hub.printing.auto_print_after_payment_hint') }}</div>
+                    </div>
+                    <v-switch
+                      v-model="printingForm.receipt.auto_print_after_payment"
+                      :disabled="!canEdit || saving"
+                      color="primary"
+                      hide-details
+                      density="compact"
+                      class="flex-shrink-0 mt-1"
+                    />
+                  </div>
+
+                  <v-divider class="mb-4" />
+                  <div class="text-body-medium font-weight-medium mb-2">{{ t('settings_hub.printing.receipt_fields_heading') }}</div>
+                  <v-row density="compact" class="mb-2">
+                    <v-col
+                      v-for="opt in receiptContentOptions"
+                      :key="opt.key"
+                      cols="12"
+                      sm="6"
+                      class="d-flex align-start justify-space-between ga-3"
+                    >
+                      <div class="flex-grow-1" style="min-width: 0">
+                        <div class="text-body-medium font-weight-medium">
+                          {{ opt.label }}
+                        </div>
+                        <div class="text-body-small text-medium-emphasis">
+                          {{ opt.hint }}
+                        </div>
+                      </div>
+                      <v-switch
+                        v-model="form.pos_settings[opt.key]"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                        class="flex-shrink-0 mt-1"
+                      />
+                    </v-col>
+                  </v-row>
+                  <v-divider class="mb-4" />
+
+                  <v-row density="compact" class="mb-1">
+                    <v-col cols="6" sm="3">
+                      <v-select
+                        v-model="printingForm.receipt.copies"
+                        :items="[1, 2]"
+                        :label="t('settings_hub.printing.copies')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                      />
+                    </v-col>
+                    <v-col cols="6" sm="3">
+                      <v-select
+                        v-model="printingForm.receipt.paper_size"
+                        :items="paperSizeOptions"
+                        :label="t('settings_hub.printing.paper_size')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                      />
+                    </v-col>
+                    <v-col cols="12" sm="6" class="d-flex align-center">
+                      <v-switch
+                        v-model="printingForm.receipt.show_logo"
+                        :label="t('settings_hub.printing.show_logo')"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                      />
+                    </v-col>
+                  </v-row>
+                  <v-row density="compact" class="mb-3">
+                    <v-col cols="12" sm="6">
+                      <v-text-field
+                        v-model="printingForm.receipt.footer_text_en"
+                        :label="t('settings_hub.printing.footer_en')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                      />
+                    </v-col>
+                    <v-col cols="12" sm="6">
+                      <v-text-field
+                        v-model="printingForm.receipt.footer_text_km"
+                        :label="t('settings_hub.printing.footer_km')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                      />
+                    </v-col>
+                  </v-row>
+
+                  <v-select
+                    :model-value="printerAssignmentValue"
+                    :items="printerAssignmentOptions"
+                    item-title="title"
+                    item-value="value"
+                    item-props="props"
+                    :label="t('settings_hub.printing.printer_assignment')"
+                    disabled
+                    variant="outlined"
+                    density="compact"
+                    rounded="lg"
+                    hide-details
+                    class="mb-4"
+                    style="max-width: 340px"
+                  />
+
+                  <v-btn
+                    variant="tonal"
+                    rounded="lg"
+                    prepend-icon="mdi-printer-check"
+                    :loading="testPrintingRole === 'receipt'"
+                    @click="testPrintRole('receipt')"
+                  >
+                    {{ t('settings_hub.printing.test_print') }}
+                  </v-btn>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+
+              <!-- Kitchen/Bar/Cup-label roles only apply to food-category
+                   tenants (coffee-shop included — see the SECTION_KEYS
+                   comment above). Mart tenants only get the Printer
+                   connection + Receipt panels above. -->
+              <template v-if="authStore.isFood">
+                <!-- 2. Kitchen tickets -->
+                <v-expansion-panel>
+                  <v-expansion-panel-title>
+                    <div class="d-flex align-center justify-space-between" style="width: 100%">
+                      <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.kitchen_title') }}</span>
+                      <v-switch
+                        v-model="printingForm.kitchen.enabled"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                        class="flex-shrink-0 me-4"
+                        @click.stop
+                      />
+                    </div>
+                  </v-expansion-panel-title>
+                  <v-expansion-panel-text>
+                    <div class="text-body-small text-medium-emphasis mb-4">{{ t('settings_hub.printing.kitchen_hint') }}</div>
+
+                    <template v-if="printingForm.kitchen.enabled">
+                      <div class="text-body-medium font-weight-medium mb-2">{{ t('settings_hub.printing.categories') }}</div>
+                      <v-select
+                        v-model="printingForm.kitchen.category_ids"
+                        :items="categoryOptions"
+                        item-title="name"
+                        item-value="id"
+                        multiple
+                        chips
+                        closable-chips
+                        :label="t('settings_hub.printing.categories_placeholder')"
+                        :hint="t('settings_hub.printing.unassigned_default_kitchen')"
+                        persistent-hint
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="comfortable"
+                        rounded="lg"
+                        class="mb-4"
+                      />
+
+                      <div class="d-flex align-start justify-space-between ga-3 mb-3">
+                        <div class="text-body-medium font-weight-medium">{{ t('settings_hub.printing.auto_print_on_send') }}</div>
+                        <v-switch
+                          v-model="printingForm.kitchen.auto_print"
+                          :disabled="!canEdit || saving"
+                          color="primary"
+                          hide-details
+                          density="compact"
+                        />
+                      </div>
+
+                      <v-row density="compact" class="mb-4">
+                        <v-col cols="6" sm="3">
+                          <v-select
+                            v-model="printingForm.kitchen.copies"
+                            :items="[1, 2]"
+                            :label="t('settings_hub.printing.copies')"
+                            :disabled="!canEdit || saving"
+                            variant="outlined"
+                            density="compact"
+                            rounded="lg"
+                            hide-details
+                          />
+                        </v-col>
+                        <v-col cols="6" sm="3">
+                          <v-select
+                            v-model="printingForm.kitchen.paper_size"
+                            :items="paperSizeOptions"
+                            :label="t('settings_hub.printing.paper_size')"
+                            :disabled="!canEdit || saving"
+                            variant="outlined"
+                            density="compact"
+                            rounded="lg"
+                            hide-details
+                          />
+                        </v-col>
+                      </v-row>
+
+                      <v-select
+                        :model-value="printerAssignmentValue"
+                        :items="printerAssignmentOptions"
+                        item-title="title"
+                        item-value="value"
+                        item-props="props"
+                        :label="t('settings_hub.printing.printer_assignment')"
+                        disabled
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                        class="mb-4"
+                        style="max-width: 340px"
+                      />
+
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        prepend-icon="mdi-printer-check"
+                        :loading="testPrintingRole === 'kitchen'"
+                        @click="testPrintRole('kitchen')"
+                      >
+                        {{ t('settings_hub.printing.test_print') }}
+                      </v-btn>
+                    </template>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+
+                <!-- 3. Bar / barista tickets -->
+                <v-expansion-panel>
+                  <v-expansion-panel-title>
+                    <div class="d-flex align-center justify-space-between" style="width: 100%">
+                      <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.bar_title') }}</span>
+                      <v-switch
+                        v-model="printingForm.bar.enabled"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                        class="flex-shrink-0 me-4"
+                        @click.stop
+                      />
+                    </div>
+                  </v-expansion-panel-title>
+                  <v-expansion-panel-text>
+                    <div class="text-body-small text-medium-emphasis mb-4">{{ t('settings_hub.printing.bar_hint') }}</div>
+
+                    <template v-if="printingForm.bar.enabled">
+                      <div class="text-body-medium font-weight-medium mb-2">{{ t('settings_hub.printing.categories') }}</div>
+                      <v-select
+                        v-model="printingForm.bar.category_ids"
+                        :items="categoryOptions"
+                        item-title="name"
+                        item-value="id"
+                        multiple
+                        chips
+                        closable-chips
+                        :label="t('settings_hub.printing.categories_placeholder')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="comfortable"
+                        rounded="lg"
+                        class="mb-4"
+                      />
+
+                      <div class="d-flex align-start justify-space-between ga-3 mb-3">
+                        <div class="text-body-medium font-weight-medium">{{ t('settings_hub.printing.auto_print_on_send') }}</div>
+                        <v-switch
+                          v-model="printingForm.bar.auto_print"
+                          :disabled="!canEdit || saving"
+                          color="primary"
+                          hide-details
+                          density="compact"
+                        />
+                      </div>
+
+                      <v-row density="compact" class="mb-4">
+                        <v-col cols="6" sm="3">
+                          <v-select
+                            v-model="printingForm.bar.copies"
+                            :items="[1, 2]"
+                            :label="t('settings_hub.printing.copies')"
+                            :disabled="!canEdit || saving"
+                            variant="outlined"
+                            density="compact"
+                            rounded="lg"
+                            hide-details
+                          />
+                        </v-col>
+                        <v-col cols="6" sm="3">
+                          <v-select
+                            v-model="printingForm.bar.paper_size"
+                            :items="paperSizeOptions"
+                            :label="t('settings_hub.printing.paper_size')"
+                            :disabled="!canEdit || saving"
+                            variant="outlined"
+                            density="compact"
+                            rounded="lg"
+                            hide-details
+                          />
+                        </v-col>
+                      </v-row>
+
+                      <v-select
+                        :model-value="printerAssignmentValue"
+                        :items="printerAssignmentOptions"
+                        item-title="title"
+                        item-value="value"
+                        item-props="props"
+                        :label="t('settings_hub.printing.printer_assignment')"
+                        disabled
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                        class="mb-4"
+                        style="max-width: 340px"
+                      />
+
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        prepend-icon="mdi-printer-check"
+                        :loading="testPrintingRole === 'bar'"
+                        @click="testPrintRole('bar')"
+                      >
+                        {{ t('settings_hub.printing.test_print') }}
+                      </v-btn>
+                    </template>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+
+                <!-- 4. Cup labels (stickers) -->
+                <v-expansion-panel>
+                  <v-expansion-panel-title>
+                    <div class="d-flex align-center justify-space-between" style="width: 100%">
+                      <span class="text-body-medium font-weight-bold">{{ t('settings_hub.printing.labels_title') }}</span>
+                      <v-switch
+                        v-model="printingForm.labels.enabled"
+                        :disabled="!canEdit || saving"
+                        color="primary"
+                        hide-details
+                        density="compact"
+                        class="flex-shrink-0 me-4"
+                        @click.stop
+                      />
+                    </div>
+                  </v-expansion-panel-title>
+                  <v-expansion-panel-text>
+                    <div class="text-body-small text-medium-emphasis mb-4">{{ t('settings_hub.printing.labels_hint') }}</div>
+
+                    <template v-if="printingForm.labels.enabled">
+                      <v-row density="compact" class="mb-1">
+                        <v-col cols="12" sm="6">
+                          <v-select
+                            v-model="printingForm.labels.label_size"
+                            :items="labelSizeOptions"
+                            :label="t('settings_hub.printing.label_size')"
+                            :disabled="!canEdit || saving"
+                            variant="outlined"
+                            density="compact"
+                            rounded="lg"
+                            hide-details
+                          />
+                        </v-col>
+                      </v-row>
+
+                      <div class="text-body-medium font-weight-medium mb-2 mt-3">{{ t('settings_hub.printing.categories') }}</div>
+                      <v-select
+                        v-model="printingForm.labels.category_ids"
+                        :items="categoryOptions"
+                        item-title="name"
+                        item-value="id"
+                        multiple
+                        chips
+                        closable-chips
+                        :label="t('settings_hub.printing.categories_placeholder')"
+                        :disabled="!canEdit || saving"
+                        variant="outlined"
+                        density="comfortable"
+                        rounded="lg"
+                        class="mb-4"
+                      />
+
+                      <div class="d-flex align-start justify-space-between ga-3 mb-4">
+                        <div class="text-body-medium font-weight-medium">{{ t('settings_hub.printing.auto_print_on_send') }}</div>
+                        <v-switch
+                          v-model="printingForm.labels.auto_print"
+                          :disabled="!canEdit || saving"
+                          color="primary"
+                          hide-details
+                          density="compact"
+                        />
+                      </div>
+
+                      <v-select
+                        :model-value="printerAssignmentValue"
+                        :items="printerAssignmentOptions"
+                        item-title="title"
+                        item-value="value"
+                        item-props="props"
+                        :label="t('settings_hub.printing.printer_assignment')"
+                        disabled
+                        variant="outlined"
+                        density="compact"
+                        rounded="lg"
+                        hide-details
+                        class="mb-4"
+                        style="max-width: 340px"
+                      />
+
+                      <v-btn
+                        variant="tonal"
+                        rounded="lg"
+                        prepend-icon="mdi-printer-check"
+                        :loading="testPrintingRole === 'labels'"
+                        @click="testPrintRole('labels')"
+                      >
+                        {{ t('settings_hub.printing.test_print') }}
+                      </v-btn>
+                    </template>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+              </template>
+            </v-expansion-panels>
           </template>
         </v-card>
 
@@ -1142,7 +1611,8 @@
   import { useAuthStore } from '@/stores/authStore'
   import { useBranchStore } from '@/stores/branchStore'
   import { useAppUtils } from '@/composables/useAppUtils'
-  import { useReceipt } from '@/utils/printReceipt'
+  import { useReceipt, printTicketBrowser, printLabelBrowser } from '@/utils/printReceipt'
+  import { getAllCategoriesApi } from '@/api/categoryService'
   import { useSettingsForm } from '@/composables/useSettingsForm'
   import { getTenantByIdApi, updateTenantProfileApi } from '@/api/tenantService'
   import { getLoyaltySettingsApi, updateLoyaltySettingsApi } from '@/api/loyaltySettingService'
@@ -1168,6 +1638,7 @@
   const { notif, confirm } = useAppUtils()
   const {
     print: printThermal,
+    printTicket,
     checkConnection,
     error: printError,
     connectUsb,
@@ -1187,10 +1658,15 @@
       { key: 'currency', icon: 'mdi-currency-usd' },
       { key: 'branches', icon: 'mdi-source-branch' },
       { key: 'pos', icon: 'mdi-point-of-sale' },
-      { key: 'printer', icon: 'mdi-printer-outline' },
-      { key: 'receipt_content', icon: 'mdi-receipt-text-outline' },
       { key: 'cash_register', icon: 'mdi-cash-register' },
       authStore.isFood ? { key: 'kitchen', icon: 'mdi-chef-hat' } : null,
+      // Printer connection + the customer receipt belong to every
+      // business type (Mart prints receipts too) — only the Kitchen/Bar/
+      // Cup label CARDS inside this section are gated to food-category
+      // tenants (coffee-shop tenants are also business_types.category ===
+      // 'food', so they see those too; Mart tenants never create kitchen
+      // tickets at all — see CoffeePOSorderController/OrderController).
+      { key: 'printing', icon: 'mdi-printer-check' },
       { key: 'customer_display', icon: 'mdi-monitor-share' }
     ].filter(Boolean)
   )
@@ -1203,7 +1679,7 @@
     set: val => router.push({ query: { ...route.query, section: val } })
   })
 
-  const BRANCH_SCOPED_SECTIONS = ['printer', 'kitchen', 'customer_display']
+  const BRANCH_SCOPED_SECTIONS = ['kitchen', 'printing', 'customer_display']
   const headerSubtitle = computed(() => {
     if (!BRANCH_SCOPED_SECTIONS.includes(section.value)) return t('settings_hub.subtitle_all_branches')
     return selectedBranch.value
@@ -1540,6 +2016,7 @@
       dirtyLogo.value ||
       dirtyPrinter.value ||
       dirtyKitchen.value ||
+      dirtyPrinting.value ||
       dirtyCustomerDisplay.value ||
       dirtyLoyalty.value
   )
@@ -1552,8 +2029,9 @@
     const sections = []
     if (dirtyTenant.value || dirtyLogo.value)
       sections.push('business', 'currency', 'pos')
-    if (dirtyPrinter.value) sections.push('printer')
+    if (dirtyPrinter.value) sections.push('printing')
     if (dirtyKitchen.value) sections.push('kitchen')
+    if (dirtyPrinting.value) sections.push('printing')
     if (dirtyCustomerDisplay.value) sections.push('customer_display')
     if (dirtyLoyalty.value) sections.push('pos')
     return sections
@@ -1644,6 +2122,7 @@
     printerNameInput.value = selectedBranch.value?.printer_name ?? ''
     kitchenTicketEnabledInput.value = selectedBranch.value?.kitchen_ticket_enabled ?? true
     kitchenAutoServeHoursInput.value = selectedBranch.value?.kitchen_auto_serve_hours ?? 12
+    printingForm.value = mergePrintingSettings(printingOriginal.value)
     cdForm.value = { ...cdOriginal.value, posters: [...cdOriginal.value.posters] }
     cdPosterFiles.value = []
     cdPosterPreviews.value = []
@@ -1703,16 +2182,18 @@
         commitTenant()
       }
 
-      if ((dirtyPrinter.value || dirtyKitchen.value) && selectedBranch.value) {
+      if ((dirtyPrinter.value || dirtyKitchen.value || dirtyPrinting.value) && selectedBranch.value) {
         await branchStore.updateBranch(selectedBranch.value.id, {
           // Explicit null, not undefined — undefined gets dropped from the
           // JSON body entirely, so clearing the field would silently leave
           // the old value untouched server-side instead of actually clearing it.
           printer_name: printerNameInput.value || null,
           kitchen_ticket_enabled: kitchenTicketEnabledInput.value,
-          kitchen_auto_serve_hours: kitchenAutoServeHoursInput.value
+          kitchen_auto_serve_hours: kitchenAutoServeHoursInput.value,
+          printing_settings: printingForm.value
         })
         await branchStore.fetchBranches({ perPage: -1 })
+        printingOriginal.value = mergePrintingSettings(printingForm.value)
       }
 
       if (dirtyCustomerDisplay.value && selectedBranch.value) {
@@ -1867,6 +2348,152 @@
     },
     { immediate: true }
   )
+
+  // ── Printing roles section (per branch) ─────────────────────────────────
+  // Mirrors Branch::DEFAULT_PRINTING_SETTINGS on the backend — kept in sync
+  // by hand since this is plain JS, not shared code.
+  const DEFAULT_PRINTING_SETTINGS = {
+    receipt: {
+      auto_print_after_payment: true,
+      copies: 1,
+      paper_size: '80mm',
+      show_logo: true,
+      footer_text_en: '',
+      footer_text_km: ''
+    },
+    kitchen: { enabled: false, category_ids: [], auto_print: true, copies: 1, paper_size: '80mm' },
+    bar: { enabled: false, category_ids: [], auto_print: true, copies: 1, paper_size: '80mm' },
+    labels: { enabled: false, category_ids: [], label_size: '40x30', auto_print: true }
+  }
+  const paperSizeOptions = ['80mm', '58mm']
+  const labelSizeOptions = [
+    { value: '40x30', title: '40 × 30mm' },
+    { value: '50x30', title: '50 × 30mm' },
+    { value: '58x40', title: '58 × 40mm' }
+  ]
+  // Only one real choice today — a per-role network printer is a later
+  // feature (see Settings > Printing's info note); the disabled option
+  // keeps the screen's shape ready for it without any code change then.
+  const printerAssignmentValue = 'browser'
+  const printerAssignmentOptions = computed(() => [
+    { value: 'browser', title: t('settings_hub.printing.printer_browser') },
+    { value: 'network', title: t('settings_hub.printing.printer_network_soon'), props: { disabled: true } }
+  ])
+
+  // category_ids needs its own [...] copy on both sides per role, same
+  // reasoning as cdForm.posters below — otherwise printingForm and
+  // printingOriginal would share the same array reference and editing one
+  // would silently mutate the other, hiding real edits from the dirty check.
+  function mergePrintingSettings(settings) {
+    const s = settings ?? {}
+    return {
+      receipt: { ...DEFAULT_PRINTING_SETTINGS.receipt, ...(s.receipt ?? {}) },
+      kitchen: {
+        ...DEFAULT_PRINTING_SETTINGS.kitchen,
+        ...(s.kitchen ?? {}),
+        category_ids: [...(s.kitchen?.category_ids ?? [])]
+      },
+      bar: {
+        ...DEFAULT_PRINTING_SETTINGS.bar,
+        ...(s.bar ?? {}),
+        category_ids: [...(s.bar?.category_ids ?? [])]
+      },
+      labels: {
+        ...DEFAULT_PRINTING_SETTINGS.labels,
+        ...(s.labels ?? {}),
+        category_ids: [...(s.labels?.category_ids ?? [])]
+      }
+    }
+  }
+
+  const printingForm = ref(mergePrintingSettings(null))
+  const printingOriginal = ref(mergePrintingSettings(null))
+  watch(
+    () => selectedBranch.value?.id,
+    () => {
+      printingForm.value = mergePrintingSettings(selectedBranch.value?.printing_settings)
+      printingOriginal.value = mergePrintingSettings(selectedBranch.value?.printing_settings)
+    },
+    { immediate: true }
+  )
+  const dirtyPrinting = computed(
+    () => JSON.stringify(printingForm.value) !== JSON.stringify(printingOriginal.value)
+  )
+
+  const settingsCategories = ref([])
+  async function loadSettingsCategories() {
+    const { data } = await getAllCategoriesApi({ perPage: -1 }).catch(() => ({ data: { data: [] } }))
+    settingsCategories.value = data.data ?? []
+  }
+  const categoryOptions = computed(() =>
+    settingsCategories.value.map(c => ({ id: c.id, name: c.name }))
+  )
+  // Test case: "A category assigned to both kitchen and bar -> warning" —
+  // checked here (not blocked), since the user's spec is "warn", not
+  // "prevent"; the actual print-time resolution (Phase 3) still has to
+  // pick one role for an overlapping category, so this alert is the only
+  // thing stopping that ambiguity from going unnoticed.
+  const categoryOverlapNames = computed(() => {
+    const kitchenIds = new Set(printingForm.value.kitchen.category_ids)
+    const overlapIds = printingForm.value.bar.category_ids.filter(id => kitchenIds.has(id))
+    if (!overlapIds.length) return []
+    const byId = new Map(settingsCategories.value.map(c => [c.id, c.name]))
+    return overlapIds.map(id => byId.get(id) ?? id)
+  })
+
+  const testPrintingRole = ref(null)
+
+  // Same order_ticket shape CoffeePOSorderController::buildOrderTicket()
+  // sends — a couple of sample items with customizations/qty so the
+  // Kitchen/Bar/Cup-label test print actually exercises the real
+  // templates (options line, qty-per-label splitting), not a placeholder.
+  function buildSampleTicket() {
+    return {
+      order_number: 'TEST-PRINT',
+      queue_number_display: '#99',
+      order_type: 'takeaway',
+      table_number: null,
+      branch_name: selectedBranch.value?.name ?? '-',
+      time: new Date().toLocaleTimeString(),
+      date: new Date().toLocaleDateString(),
+      notes: null,
+      items: [
+        {
+          name: t('settings_hub.printer.test_item'),
+          quantity: 2,
+          customizations: [
+            { label: 'Size', value: 'L' },
+            { label: 'Sugar', value: '50%' }
+          ],
+          note: null
+        }
+      ]
+    }
+  }
+
+  // Receipt already has a real template — reuses sendTestPrint()'s
+  // existing thermal-or-browser path. Kitchen/Bar go through the same
+  // WebUSB -> QZ -> browser auto-detect as a real printed ticket. Cup
+  // labels are browser-only (see buildLabelHtml()'s comment on why).
+  async function testPrintRole(role) {
+    testPrintingRole.value = role
+    try {
+      if (role === 'receipt') {
+        await sendTestPrint()
+        return
+      }
+      const ticket = buildSampleTicket()
+      if (role === 'labels') {
+        await printLabelBrowser(ticket, printingForm.value.labels.label_size)
+      } else {
+        const ok = await printTicket(ticket, selectedBranch.value?.printer_name, role)
+        if (!ok) await printTicketBrowser(ticket, role)
+      }
+      notif(t('settings_hub.printing.test_print_sent'), { type: 'success' })
+    } finally {
+      testPrintingRole.value = null
+    }
+  }
 
   // ── Customer display section (per branch, like Printer above) ──────────
   const DEFAULT_CD_SETTINGS = {
@@ -2205,6 +2832,7 @@
     window.addEventListener('beforeunload', handleBeforeUnload)
     loadTenant()
     loadLoyaltySettings()
+    loadSettingsCategories()
     if (!branchStore.branches.length) branchStore.fetchBranches({ perPage: -1 })
   })
   onUnmounted(() => {

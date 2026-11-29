@@ -178,4 +178,60 @@ class BranchServiceTest extends TestCase
         $service->delete($branch);
         $this->assertNull(Branch::find($branch->id));
     }
+
+    public function test_a_freshly_created_branch_exposes_default_printing_settings(): void
+    {
+        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($ownerA);
+        $service = $this->app->make(BranchService::class);
+        $branch = $service->create(['name' => 'Main', 'address_line1' => '1 St', 'city' => 'PP'], new Request());
+
+        $json = (new BranchResource($branch))->response()->getData(true);
+
+        $this->assertFalse($json['data']['printing_settings']['kitchen']['enabled']);
+        $this->assertTrue($json['data']['printing_settings']['receipt']['auto_print_after_payment']);
+        $this->assertSame('40x30', $json['data']['printing_settings']['labels']['label_size']);
+    }
+
+    public function test_saved_printing_settings_round_trip_through_the_resource(): void
+    {
+        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($ownerA);
+        $service = $this->app->make(BranchService::class);
+        $branch = $service->create(['name' => 'Main', 'address_line1' => '1 St', 'city' => 'PP'], new Request());
+
+        $kitchenCategoryId = (string) \Illuminate\Support\Str::uuid();
+        $barCategoryId = (string) \Illuminate\Support\Str::uuid();
+
+        $updated = $service->update($branch, [
+            'printing_settings' => [
+                'kitchen' => ['enabled' => true, 'category_ids' => [$kitchenCategoryId], 'auto_print' => true, 'copies' => 1, 'paper_size' => '80mm'],
+                'bar' => ['enabled' => true, 'category_ids' => [$barCategoryId], 'auto_print' => true, 'copies' => 2, 'paper_size' => '58mm'],
+            ],
+        ]);
+
+        $json = (new BranchResource($updated))->response()->getData(true);
+        $this->assertTrue($json['data']['printing_settings']['kitchen']['enabled']);
+        $this->assertSame([$kitchenCategoryId], $json['data']['printing_settings']['kitchen']['category_ids']);
+        $this->assertSame(2, $json['data']['printing_settings']['bar']['copies']);
+        // Untouched roles still fall back to their defaults.
+        $this->assertFalse($json['data']['printing_settings']['labels']['enabled']);
+    }
+
+    public function test_another_branchs_printing_settings_are_independent(): void
+    {
+        [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($ownerA);
+        $service = $this->app->make(BranchService::class);
+        $branchA = $service->create(['name' => 'Branch A', 'address_line1' => '1 St', 'city' => 'PP'], new Request());
+        $branchB = $service->create(['name' => 'Branch B', 'address_line1' => '2 St', 'city' => 'PP'], new Request());
+
+        $service->update($branchA, ['printing_settings' => ['kitchen' => ['enabled' => true]]]);
+
+        $jsonA = (new BranchResource($branchA->fresh()))->response()->getData(true);
+        $jsonB = (new BranchResource($branchB->fresh()))->response()->getData(true);
+
+        $this->assertTrue($jsonA['data']['printing_settings']['kitchen']['enabled']);
+        $this->assertFalse($jsonB['data']['printing_settings']['kitchen']['enabled']);
+    }
 }

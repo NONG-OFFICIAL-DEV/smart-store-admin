@@ -243,10 +243,18 @@ class OrderController extends Controller
             'statusHistory',
             'payments',
             'cashier.user',
+            'branch',
         ])
             ->where(function ($q) use ($identifier) {
-                $q->where('order_number', $identifier)
-                    ->orWhere('id', $identifier);
+                // Postgres type-checks both sides of OR regardless of which
+                // branch actually matches — `id = 'ORD-0001'` 500s on an
+                // invalid UUID literal even though order_number would have
+                // matched. Only add the id branch when $identifier could
+                // actually be one.
+                $q->where('order_number', $identifier);
+                if (\Illuminate\Support\Str::isUuid($identifier)) {
+                    $q->orWhere('id', $identifier);
+                }
             })
             // order_number resets per branch per day now (see
             // Order::generateOrderNumber()), so a lookup by number alone can
@@ -582,6 +590,21 @@ class OrderController extends Controller
                 'id'     => $order->diningTable->id,
                 'number' => $order->diningTable->table_number,
             ] : null,
+            // Needed for reprinting from Orders (Settings > Printing's
+            // category assignment is per-branch) — merged over the
+            // defaults the same way BranchResource does, so an order's
+            // branch always has a usable printing_settings shape here too.
+            'branch' => $order->relationLoaded('branch') && $order->branch ? [
+                'id'               => $order->branch->id,
+                'name'             => $order->branch->name,
+                'address_line1'    => $order->branch->address_line1,
+                'phone'            => $order->branch->phone,
+                'printer_name'     => $order->branch->printer_name,
+                'printing_settings' => array_replace_recursive(
+                    \App\Models\Branch::DEFAULT_PRINTING_SETTINGS,
+                    $order->branch->printing_settings ?? []
+                ),
+            ] : null,
             'customer' => $order->relationLoaded('customer') && $order->customer ? [
                 'id'             => $order->customer->id,
                 'name'           => trim("{$order->customer->first_name} {$order->customer->last_name}"),
@@ -603,6 +626,12 @@ class OrderController extends Controller
                 'product_name' => $item->product_name,
                 'variant_name' => $item->variant_name,
                 'image_url' => $item->product?->image_url,
+                // Lets a reprint split this order's items back into
+                // Kitchen/Bar/Cup-label tickets by Settings > Printing's
+                // category assignment, the same way the live order_ticket
+                // does at checkout time (CoffeePOSorderController::
+                // buildOrderTicket()).
+                'category_id' => $item->product?->category_id,
                 'quantity'     => $item->quantity,
                 'unit_price'   => (float) $item->unit_price,
                 'unit_name'   =>  $item->unit_name,

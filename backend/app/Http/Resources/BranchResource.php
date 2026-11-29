@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Branch;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -44,6 +45,13 @@ class BranchResource extends JsonResource
             'customer_display_settings' => $this->customer_display_settings,
             'kitchen_ticket_enabled' => $this->kitchen_ticket_enabled,
             'kitchen_auto_serve_hours' => $this->kitchen_auto_serve_hours,
+            // Merged over the defaults (not just whatever's stored) so a
+            // branch saved before a role/option existed still gets a sane
+            // value instead of null/missing.
+            'printing_settings' => array_replace_recursive(
+                Branch::DEFAULT_PRINTING_SETTINGS,
+                $this->printing_settings ?? []
+            ),
             'full_address' => $this->full_address,
             'created_at' => $this->created_at?->toIso8601String(),
 

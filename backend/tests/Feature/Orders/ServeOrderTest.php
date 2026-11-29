@@ -153,4 +153,22 @@ class ServeOrderTest extends TestCase
         $this->assertFalse($data['success']);
         $this->assertSame('cancelled', $order->fresh()->status);
     }
+
+    public function test_show_includes_branch_printing_settings_and_item_category_ids(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $branch->update(['printing_settings' => ['kitchen' => ['enabled' => true]]]);
+        $order = $this->makePaidOrder($tenant, $branch);
+
+        $response = $this->app->make(OrderController::class)->show($order->order_number);
+        $data = $response->getData(true)['data'];
+
+        $this->assertSame($branch->id, $data['branch']['id']);
+        $this->assertTrue($data['branch']['printing_settings']['kitchen']['enabled']);
+        // Untouched roles still fall back to their defaults.
+        $this->assertFalse($data['branch']['printing_settings']['bar']['enabled']);
+        $this->assertNotNull($data['items'][0]['category_id']);
+    }
 }

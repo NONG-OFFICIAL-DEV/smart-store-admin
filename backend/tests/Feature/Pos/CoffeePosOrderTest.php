@@ -319,6 +319,25 @@ class CoffeePosOrderTest extends TestCase
         $this->assertSame('25%', $modifier->custom_value);
     }
 
+    public function test_the_kitchen_ticket_tags_each_item_with_its_category_id(): void
+    {
+        [$tenant, $owner] = $this->makeTenantWithOwner('TenantA');
+        Auth::login($owner);
+        $branch = $this->makeBranch($tenant);
+        $product = $this->makeProduct($tenant->id);
+
+        $response = $this->submit([
+            'branch_id' => $branch->id,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+        ]);
+
+        $data = $response->getData(true)['data'];
+        $ticketItem = $data['prints']['order_ticket']['items'][0];
+        $this->assertSame($product->category_id, $ticketItem['category_id']);
+    }
+
     public function test_a_modifier_option_belonging_to_another_tenant_contributes_no_price(): void
     {
         [$tenantA, $ownerA] = $this->makeTenantWithOwner('TenantA');

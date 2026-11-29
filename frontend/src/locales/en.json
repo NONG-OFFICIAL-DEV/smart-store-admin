@@ -1890,6 +1890,10 @@
         "title": "Kitchen",
         "subtitle": "Ticket workflow"
       },
+      "printing": {
+        "title": "Printing",
+        "subtitle": "Receipt, kitchen, bar, labels"
+      },
       "customer_display": {
         "title": "Customer display",
         "subtitle": "Second screen, pairing"
@@ -2016,6 +2020,46 @@
       "auto_serve_hours": "Auto-serve after",
       "auto_serve_hours_hint": "A forgotten ticket (any status) past this age gets automatically marked served, so it doesn't sit there indefinitely with no one to act on it.",
       "no_branch_hint": "Create a branch first to configure its kitchen workflow."
+    },
+    "printing": {
+      "no_branch_hint": "Create a branch first to configure its printing roles.",
+      "browser_info_note": "Browser printing uses this computer's default printer for everything. To print kitchen, bar or labels on separate printers, use a network printer (coming soon).",
+      "overlap_warning": "These categories are assigned to both Kitchen and Bar: {names}. Pick one role for each — an item in both will only print on one ticket.",
+      "connection_title": "Printer connection",
+      "legacy_title": "Older print settings",
+      "legacy_chip": "Being replaced",
+      "legacy_hint": "These tenant-wide switches still work today, but are being replaced by the per-branch settings below.",
+      "receipt_fields_heading": "What shows on the receipt",
+      "always_on": "Always on",
+      "test_print": "Test print",
+      "test_print_sent": "Test print sent.",
+      "copies": "Copies",
+      "paper_size": "Paper size",
+      "categories": "Categories",
+      "categories_placeholder": "Select categories",
+      "unassigned_default_kitchen": "A category assigned to neither Kitchen nor Bar prints on the kitchen ticket by default.",
+      "auto_print_on_send": "Auto print when sent to the kitchen",
+      "printer_assignment": "Printer",
+      "printer_browser": "This computer's default printer (browser)",
+      "printer_network_soon": "Network printer — coming soon",
+      "label_size": "Label size",
+
+      "receipt_title": "Customer receipt",
+      "receipt_hint": "Prints the bill (Print Bill) and the receipt (after Pay).",
+      "auto_print_after_payment": "Auto print receipt after payment",
+      "auto_print_after_payment_hint": "Prints the receipt automatically as soon as a sale is paid, with no extra tap.",
+      "show_logo": "Show logo",
+      "footer_en": "Footer text (English)",
+      "footer_km": "Footer text (Khmer)",
+
+      "kitchen_title": "Kitchen tickets",
+      "kitchen_hint": "Prints a prep ticket for the categories below whenever an order is sent to the kitchen.",
+
+      "bar_title": "Bar / barista tickets",
+      "bar_hint": "Prints a separate ticket for drinks/bar categories, so the barista isn't reading the kitchen's ticket.",
+
+      "labels_title": "Cup labels (stickers)",
+      "labels_hint": "Prints one sticker per cup (quantity 2 → 2 labels), for the categories below."
     },
     "customer_display": {
       "enabled": "Enable customer display",
@@ -2854,6 +2898,15 @@
     "settings": {
       "title": "POS Settings"
     },
+    "printing": {
+      "kitchen_printed": "Kitchen ticket printed",
+      "kitchen_failed": "Kitchen ticket failed to print",
+      "bar_printed": "Bar ticket printed",
+      "bar_failed": "Bar ticket failed to print",
+      "labels_printed": "Cup labels printed",
+      "labels_failed": "Cup labels failed to print",
+      "receipt_failed": "Receipt failed to print"
+    },
     "customerDisplay": {
       "open": "Open customer display",
       "pairTablet": "Pair tablet display",
@@ -3543,6 +3596,16 @@
       "submit": "Record Payment",
       "success": "Payment recorded.",
       "failed": "Could not record the payment. Please try again."
+    },
+    "reprint": {
+      "button": "Reprint",
+      "receipt": "Receipt",
+      "kitchen": "Kitchen ticket",
+      "bar": "Bar ticket",
+      "labels": "Cup labels",
+      "printed": "Reprinted.",
+      "failed": "Reprint failed. Please try again.",
+      "no_items": "No items for this role on this order."
     }
   },
   "kitchen": {
