@@ -6,6 +6,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\Rule;
 
 class StorePurchaseOrderRequest extends FormRequest
 {
@@ -26,9 +27,18 @@ class StorePurchaseOrderRequest extends FormRequest
             'created_by_staff_id' => ['nullable', 'uuid', 'exists:staff,id'],
 
             'items' => ['required', 'array', 'min:1'],
-            'items.*.ingredient_id' => ['required', 'uuid', 'exists:ingredients,id'],
-            'items.*.quantity_ordered' => ['required', 'numeric', 'min:0.001'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*' => Rule::forEach(function ($value) {
+                $isIngredient = ($value['target_type'] ?? null) === 'ingredient';
+
+                return [
+                    'target_type' => ['required', Rule::in(['ingredient', 'product'])],
+                    'ingredient_id' => [$isIngredient ? 'required' : 'prohibited', 'uuid', 'exists:ingredients,id'],
+                    'product_id' => [! $isIngredient ? 'required' : 'prohibited', 'uuid', 'exists:products,id'],
+                    'product_unit_id' => [$isIngredient ? 'prohibited' : 'nullable', 'uuid', 'exists:product_units,id'],
+                    'quantity_ordered' => ['required', 'numeric', 'min:0.001'],
+                    'unit_cost' => ['required', 'numeric', 'min:0'],
+                ];
+            }),
         ];
     }
 

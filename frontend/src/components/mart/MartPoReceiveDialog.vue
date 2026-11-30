@@ -27,7 +27,7 @@
           <div class="d-flex align-center justify-space-between mb-2">
             <div>
               <div class="text-body-medium font-weight-bold">
-                {{ item.product_name }}
+                {{ item.item_name }}
               </div>
               <div class="text-body-small text-medium-emphasis">
                 {{ item.unit_name }} · {{ $t('po.ordered_colon') }} {{ item.quantity_ordered }} ·

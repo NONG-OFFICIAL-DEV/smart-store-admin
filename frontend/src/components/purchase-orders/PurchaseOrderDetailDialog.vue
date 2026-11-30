@@ -64,12 +64,12 @@
               {{ item.ingredient?.name ?? $t('common.unknown') }}
             </div>
             <div class="text-body-small text-medium-emphasis">
-              {{ fmt(item.unit_price) }}{{ $t('po.per_unit_suffix') }}
+              {{ fmt(item.unit_cost) }}{{ $t('po.per_unit_suffix') }}
             </div>
           </div>
           <div class="text-right ml-4">
             <div class="text-body-medium font-weight-bold">
-              {{ fmt(item.quantity_ordered * item.unit_price) }}
+              {{ fmt(item.total_cost) }}
             </div>
             <div class="text-body-small text-medium-emphasis">
               {{ $t('po.received_progress', { received: item.quantity_received ?? 0, ordered: item.quantity_ordered }) }}

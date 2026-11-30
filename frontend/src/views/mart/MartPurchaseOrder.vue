@@ -168,7 +168,7 @@
 
 <script setup>
   import { ref, computed } from 'vue'
-  import { useMartPurchaseOrderStore } from '@/stores/martPurchaseOrderStore'
+  import { usePurchaseOrderStore } from '@/stores/purchaseOrderStore'
   import { useAppUtils } from '@/composables/useAppUtils'
   import { AppTable, AppDialog, AppToolbar } from '@nong-official-dev/core'
   import MartPoReceiveDialog from '@/components/mart/MartPoReceiveDialog.vue'
@@ -178,7 +178,7 @@
   import { useI18n } from 'vue-i18n'
   import { useDate } from '@/composables/useDate'
 
-  const poStore = useMartPurchaseOrderStore()
+  const poStore = usePurchaseOrderStore()
   const { notif, confirm } = useAppUtils()
   const { format } = useCurrency()
   const { t } = useI18n()
@@ -249,8 +249,8 @@
   }))
 
   async function fetchTableData(params) {
-    await poStore.fetchOrders(params)
-    return { items: poStore.orders ?? [], total: poStore.pagination?.total ?? 0 }
+    await poStore.fetchPurchaseOrders(params)
+    return { items: poStore.purchaseOrders ?? [], total: poStore.pagination?.total ?? 0 }
   }
 
   const openReceive = po => {
@@ -258,15 +258,16 @@
     receiveDialog.value = true
   }
   const openDetail = async po => {
-    detailPo.value = await poStore.fetchOrder(po.id)
+    await poStore.fetchPurchaseOrderById(po.id)
+    detailPo.value = poStore.purchaseOrder
     detailDialog.value = true
   }
 
   const handleReceive = async payload => {
     receiving.value = true
     try {
-      const res = await poStore.receiveOrder(selectedPo.value.id, payload)
-      notif(res.message ?? t('po.messages.received'), { type: 'success' })
+      await poStore.receivePurchaseOrder(selectedPo.value.id, payload)
+      notif(t('po.messages.received'), { type: 'success' })
       receiveDialog.value = false
       tableRef.value?.refresh()
     } catch (e) {
@@ -283,7 +284,7 @@
   const doCancel = async () => {
     cancelling.value = true
     try {
-      await poStore.cancelOrder(cancelTarget.value.id)
+      await poStore.cancelPurchaseOrder(cancelTarget.value.id)
       notif(t('po.messages.cancelled'), { type: 'success' })
       cancelDialog.value = false
       tableRef.value?.refresh()
@@ -301,7 +302,7 @@
         message: `${po.po_number}`,
         options: { type: 'warning', width: 500 },
         agree: async () => {
-          await poStore.deleteOrder(po.id)
+          await poStore.deletePurchaseOrder(po.id)
           notif(t('purchase_order.deleted'), { type: 'success' })
           tableRef.value?.refresh()
         },

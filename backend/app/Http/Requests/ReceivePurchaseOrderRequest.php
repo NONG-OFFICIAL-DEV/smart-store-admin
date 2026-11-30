@@ -22,6 +22,7 @@ class ReceivePurchaseOrderRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'uuid', 'exists:purchase_order_items,id'],
             'items.*.quantity_received' => ['required', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string'],
         ];
     }
 

@@ -82,7 +82,6 @@ use App\Http\Controllers\Api\BusinessTypeController;
 use App\Http\Controllers\Api\CoffeePOSorderController;
 use App\Http\Controllers\Api\HospitalityPosController;
 use App\Http\Controllers\Api\MartPosController;
-use App\Http\Controllers\Api\MartPurchaseOrderController;
 use App\Http\Controllers\Api\OrderExportController;
 use App\Http\Controllers\Api\ProductUnitController;
 use App\Http\Controllers\Api\StockAdjustmentController;
@@ -673,15 +672,9 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
 
     Route::prefix('mart')->group(function () {
 
-        Route::middleware('permission:purchase_orders.manage')->group(function () {
-            Route::get('purchase-orders', [MartPurchaseOrderController::class, 'index']);
-            Route::post('purchase-orders', [MartPurchaseOrderController::class, 'store']);
-            Route::get('purchase-orders/{mart_purchase_order}', [MartPurchaseOrderController::class, 'show']);
-            Route::put('purchase-orders/{mart_purchase_order}', [MartPurchaseOrderController::class, 'update']);
-            Route::delete('purchase-orders/{mart_purchase_order}', [MartPurchaseOrderController::class, 'destroy']);
-            Route::post('purchase-orders/{mart_purchase_order}/receive', [MartPurchaseOrderController::class, 'receive']);
-            Route::post('purchase-orders/{mart_purchase_order}/cancel', [MartPurchaseOrderController::class, 'cancel']);
-        });
+        // mart/purchase-orders/* removed — Mart purchase orders now go
+        // through the unified /purchase-orders endpoints (target_type:
+        // 'product' items) alongside restaurant/ingredient ones.
 
         // ── Stock ──────────────────────────────────────────────────────────────
         Route::middleware('permission:inventory.manage')->group(function () {

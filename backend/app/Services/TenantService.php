@@ -7,7 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchType;
 use App\Models\Category;
 use App\Models\CategoryTemplate;
-use App\Models\MartPurchaseOrder;
+use App\Models\PurchaseOrder;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Role;
@@ -186,13 +186,16 @@ class TenantService extends BaseService
     /**
      * `products.tenant_id` and `modifier_groups.tenant_id` cascade straight
      * off the tenant, but `order_items.product_id` and
-     * `mart_purchase_order_items.product_id` (and
+     * `purchase_order_items.product_id` (and
      * `order_item_modifiers.modifier_option_id`) are RESTRICT — so a bare
      * $tenant->delete() races two cascade paths to the same rows and the
      * RESTRICT wins, blocking the whole delete with a FK violation.
-     * Explicitly clearing orders/mart purchase orders first removes those
+     * Explicitly clearing orders/purchase orders first removes those
      * referencing rows (via their own cascades) before the tenant delete
-     * ever reaches products/modifier_options.
+     * ever reaches products/modifier_options. purchase_order_items.
+     * ingredient_id is RESTRICT too, but ingredients aren't themselves part
+     * of this cascade chain, so clearing PurchaseOrder here covers both
+     * target types either way.
      */
     public function delete(Tenant $tenant): void
     {
@@ -200,7 +203,7 @@ class TenantService extends BaseService
             $branchIds = $tenant->branches()->pluck('id');
 
             Order::whereIn('branch_id', $branchIds)->delete();
-            MartPurchaseOrder::where('tenant_id', $tenant->id)->delete();
+            PurchaseOrder::where('tenant_id', $tenant->id)->delete();
 
             $tenant->delete();
         });

@@ -12,7 +12,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Auth\Notifications\ResetPassword;
-use App\Models\{Product, Category, Branch, BranchMenu, MartPurchaseOrder, Tenant, Staff, Menu, Table, Order, OrderItem, Payment, ProductVariant, PurchaseOrder, Shift, Supplier, Role, Notification};
+use App\Models\{Product, Category, Branch, BranchMenu, Tenant, Staff, Menu, Table, Order, OrderItem, Payment, ProductVariant, PurchaseOrder, Shift, Supplier, Role, Notification};
 use App\Models\Scopes\TenantScope;
 use App\Services\TenantResolver;
 
@@ -69,7 +69,6 @@ class AppServiceProvider extends ServiceProvider
             Table::class,
             Shift::class,
             Supplier::class,
-            MartPurchaseOrder::class,
             PurchaseOrder::class,
             Role::class,
         ];

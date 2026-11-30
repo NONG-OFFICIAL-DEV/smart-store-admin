@@ -56,7 +56,13 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $purchase_order): JsonResponse
     {
         return $this->success(new PurchaseOrderResource(
-            $purchase_order->load(['supplier:id,name,phone,email,contact_person', 'branch:id,name', 'items.ingredient:id,name,unit'])
+            $purchase_order->load([
+                'supplier:id,name,phone,email,contact_person',
+                'branch:id,name',
+                'items.ingredient:id,name,unit',
+                'items.product:id,name,image_url,stock_quantity,unit',
+                'items.productUnit:id,unit_name,unit_label,qty_per_base',
+            ])
         ));
     }
 
@@ -97,6 +103,7 @@ class PurchaseOrderController extends Controller
                 $purchase_order,
                 $request->validated('items'),
                 $request->user()->staff?->id,
+                $request->validated('notes'),
             );
         } catch (ValidationException $e) {
             return $this->error($e->getMessage(), 422, $e->errors(), 'PO_NOT_RECEIVABLE');

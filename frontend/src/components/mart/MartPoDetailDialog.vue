@@ -62,7 +62,7 @@
           <div class="d-flex align-center justify-space-between">
             <div class="flex-grow-1">
               <div class="text-body-medium font-weight-bold">
-                {{ item.product_name }}
+                {{ item.item_name }}
               </div>
               <div class="text-body-small text-medium-emphasis">
                 {{ item.unit_name }} · {{ fmt(item.unit_cost) }}{{ $t('po.per_unit_suffix') }}

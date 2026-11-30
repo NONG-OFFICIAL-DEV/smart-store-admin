@@ -8,8 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 class PurchaseOrderRepository extends BaseRepository implements PurchaseOrderRepositoryInterface
 {
-    protected array $searchable = ['po_number'];
-
     public function __construct(PurchaseOrder $model)
     {
         parent::__construct($model);
@@ -17,7 +15,19 @@ class PurchaseOrderRepository extends BaseRepository implements PurchaseOrderRep
 
     public function query(): Builder
     {
-        return parent::query()->with(['supplier:id,name', 'branch:id,name', 'items']);
+        return parent::query()->with(['supplier:id,name', 'branch:id,name', 'items'])->withCount('items');
+    }
+
+    protected function applySearch(Builder $query, ?string $term): void
+    {
+        if (! $term) {
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($term) {
+            $q->where('po_number', 'ilike', "%{$term}%")
+                ->orWhereHas('supplier', fn ($s) => $s->where('name', 'ilike', "%{$term}%"));
+        });
     }
 
     protected function applyFilters(Builder $query, array $filters): void

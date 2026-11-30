@@ -97,12 +97,12 @@
               {{ form.items.length }}
             </v-chip>
           </div>
-          <!-- Existing line items are locked once a PO exists — the backend
-               only ever processes `items` on create, never on update, so
-               offering an editable-looking row here would silently discard
-               whatever the user typed. -->
+          <!-- Line items can be edited while draft/submitted — once
+               confirmed (or further along) the backend rejects item
+               changes outright, since quantity_received bookkeeping would
+               otherwise be corrupted. -->
           <v-btn
-            v-if="!isEdit"
+            v-if="!itemsLocked"
             size="small"
             variant="tonal"
             color="primary"
@@ -117,7 +117,7 @@
 
         <div class="pa-5">
           <v-alert
-            v-if="isEdit"
+            v-if="itemsLocked"
             type="info"
             variant="tonal"
             density="compact"
@@ -138,7 +138,7 @@
                   variant="outlined"
                   rounded="lg"
                   hide-details
-                  :readonly="isEdit"
+                  :readonly="itemsLocked"
                   :rules="[r.required]"
                 />
               </v-col>
@@ -151,25 +151,25 @@
                   variant="outlined"
                   rounded="lg"
                   hide-details
-                  :readonly="isEdit"
+                  :readonly="itemsLocked"
                   :rules="[r.required, r.positive]"
                 />
               </v-col>
               <v-col cols="5" sm="3">
                 <v-text-field
-                  v-model.number="item.unit_price"
+                  v-model.number="item.unit_cost"
                   type="number"
                   :label="t('po.field.unit_cost')"
                   min="0"
                   variant="outlined"
                   rounded="lg"
                   hide-details
-                  :readonly="isEdit"
+                  :readonly="itemsLocked"
                   :prefix="currencySymbol()"
                   :rules="[r.required]"
                 />
               </v-col>
-              <v-col v-if="!isEdit" cols="2" sm="1" class="d-flex justify-center">
+              <v-col v-if="!itemsLocked" cols="2" sm="1" class="d-flex justify-center">
                 <v-btn
                   icon="mdi-delete-outline"
                   size="small"
@@ -181,7 +181,7 @@
               </v-col>
             </v-row>
             <div class="text-body-small text-right text-medium-emphasis mt-1 pr-10">
-              {{ t('common.subtotal') }}: {{ format(item.quantity_ordered * item.unit_price) }}
+              {{ t('common.subtotal') }}: {{ format(item.quantity_ordered * item.unit_cost) }}
             </div>
           </div>
 
@@ -237,7 +237,7 @@
   })
   const ingredients = computed(() => ingredientStore.ingredients ?? [])
 
-  const defaultItem = () => ({ ingredient_id: null, quantity_ordered: 1, unit_price: 0 })
+  const defaultItem = () => ({ ingredient_id: null, quantity_ordered: 1, unit_cost: 0 })
   const form = reactive({
     branch_id: null,
     supplier_id: null,
@@ -246,8 +246,15 @@
     items: [defaultItem()]
   })
 
+  // Matches the backend's own gate (PurchaseOrderService::update()) — items
+  // can only be replaced while draft/submitted; once confirmed or further
+  // along, resending them would be rejected outright.
+  const itemsLocked = computed(() =>
+    isEdit.value && po.value && !['draft', 'submitted'].includes(po.value.status)
+  )
+
   const totalAmount = computed(() =>
-    form.items.reduce((sum, i) => sum + (i.quantity_ordered || 0) * (i.unit_price || 0), 0)
+    form.items.reduce((sum, i) => sum + (i.quantity_ordered || 0) * (i.unit_cost || 0), 0)
   )
 
   const r = {
@@ -271,9 +278,12 @@
           ? formatLocalDate(form.expected_delivery)
           : form.expected_delivery,
         notes: form.notes,
-        // Items are immutable after creation server-side — omit them on
-        // update rather than send values the backend will silently ignore.
-        ...(isEdit.value ? {} : { items: form.items })
+        // Once a PO is confirmed (or further along), the backend rejects
+        // an `items` key outright — omit it rather than resend unchanged
+        // values that would 422 for no reason.
+        ...(itemsLocked.value ? {} : {
+          items: form.items.map(i => ({ target_type: 'ingredient', ...i }))
+        })
       }
 
       if (isEdit.value) {
@@ -313,7 +323,7 @@
       form.items = po.value.items?.map(i => ({
         ingredient_id: i.ingredient_id,
         quantity_ordered: parseFloat(i.quantity_ordered),
-        unit_price: parseFloat(i.unit_price)
+        unit_cost: parseFloat(i.unit_cost)
       })) ?? [defaultItem()]
     } catch {
       notif(t('po.load_failed'), { type: 'error' })

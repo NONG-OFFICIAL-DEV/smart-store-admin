@@ -23,7 +23,6 @@ use App\Repositories\Contracts\InventoryTransactionRepositoryInterface;
 use App\Repositories\Contracts\KitchenDisplayTicketRepositoryInterface;
 use App\Repositories\Contracts\LoyaltyRewardRepositoryInterface;
 use App\Repositories\Contracts\LoyaltyTransactionRepositoryInterface;
-use App\Repositories\Contracts\MartPurchaseOrderRepositoryInterface;
 use App\Repositories\Contracts\MenuRepositoryInterface;
 use App\Repositories\Contracts\ModifierGroupRepositoryInterface;
 use App\Repositories\Contracts\ModifierOptionRepositoryInterface;
@@ -68,7 +67,6 @@ use App\Repositories\Eloquent\InventoryTransactionRepository;
 use App\Repositories\Eloquent\KitchenDisplayTicketRepository;
 use App\Repositories\Eloquent\LoyaltyRewardRepository;
 use App\Repositories\Eloquent\LoyaltyTransactionRepository;
-use App\Repositories\Eloquent\MartPurchaseOrderRepository;
 use App\Repositories\Eloquent\MenuRepository;
 use App\Repositories\Eloquent\ModifierGroupRepository;
 use App\Repositories\Eloquent\ModifierOptionRepository;
@@ -145,7 +143,6 @@ class RepositoryServiceProvider extends ServiceProvider
         PlanRepositoryInterface::class => PlanRepository::class,
         PlanFeatureListingRepositoryInterface::class => PlanFeatureListingRepository::class,
         PurchaseOrderRepositoryInterface::class => PurchaseOrderRepository::class,
-        MartPurchaseOrderRepositoryInterface::class => MartPurchaseOrderRepository::class,
         DailySalesSummaryRepositoryInterface::class => DailySalesSummaryRepository::class,
         TenantRepositoryInterface::class => TenantRepository::class,
         ProductRepositoryInterface::class => ProductRepository::class,

@@ -3,11 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\MartPurchaseOrder;
-use App\Models\MartPurchaseOrderItem;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Traits\ResolvesBranchContext;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class MartPurchaseReportController extends Controller
 {
@@ -15,6 +14,13 @@ class MartPurchaseReportController extends Controller
 
     /**
      * GET /api/v1/mart/reports/purchases
+     *
+     * purchase_orders/purchase_order_items are now shared with the
+     * restaurant/ingredient system (see the mart_purchase_orders merge) — a
+     * PO is either entirely ingredient-target or entirely product-target
+     * (enforced at the Service layer), so filtering to Mart's own POs here
+     * just means "POs whose items are product-target", via a whereHas on
+     * items rather than a separate table.
      */
     public function index(Request $request)
     {
@@ -28,8 +34,9 @@ class MartPurchaseReportController extends Controller
         $from     = $request->date_from . ' 00:00:00';
         $to       = $request->date_to   . ' 23:59:59';
 
-        $base = MartPurchaseOrder::where('mart_purchase_orders.branch_id', $branchId)
-            ->whereBetween('mart_purchase_orders.created_at', [$from, $to]);
+        $base = PurchaseOrder::where('purchase_orders.branch_id', $branchId)
+            ->whereBetween('purchase_orders.created_at', [$from, $to])
+            ->whereHas('items', fn ($q) => $q->where('target_type', 'product'));
 
         // ── Summary ────────────────────────────────────────────────────────
         $summary = $base->clone()->selectRaw('
@@ -44,12 +51,12 @@ class MartPurchaseReportController extends Controller
 
         // ── Spent by supplier ─────────────────────────────────────────────
         $bySupplier = $base->clone()
-            ->join('suppliers', 'mart_purchase_orders.supplier_id', '=', 'suppliers.id')
+            ->join('suppliers', 'purchase_orders.supplier_id', '=', 'suppliers.id')
             ->selectRaw('
                 suppliers.id   as supplier_id,
                 suppliers.name as supplier_name,
-                COUNT(mart_purchase_orders.id) as po_count,
-                SUM(mart_purchase_orders.total_amount) as total_spent
+                COUNT(purchase_orders.id) as po_count,
+                SUM(purchase_orders.total_amount) as total_spent
             ')
             ->groupBy('suppliers.id', 'suppliers.name')
             ->orderByDesc('total_spent')
@@ -67,24 +74,25 @@ class MartPurchaseReportController extends Controller
             ->get();
 
         // ── Top purchased products ─────────────────────────────────────────
-        $topProducts = MartPurchaseOrderItem::join(
-            'mart_purchase_orders',
-            'mart_purchase_order_items.mart_purchase_order_id',
+        $topProducts = PurchaseOrderItem::join(
+            'purchase_orders',
+            'purchase_order_items.purchase_order_id',
             '=',
-            'mart_purchase_orders.id'
+            'purchase_orders.id'
         )
-            ->where('mart_purchase_orders.branch_id', $branchId)
-            ->whereBetween('mart_purchase_orders.created_at', [$from, $to])
+            ->where('purchase_order_items.target_type', 'product')
+            ->where('purchase_orders.branch_id', $branchId)
+            ->whereBetween('purchase_orders.created_at', [$from, $to])
             ->selectRaw('
-                mart_purchase_order_items.product_id,
-                mart_purchase_order_items.product_name,
-                SUM(mart_purchase_order_items.quantity_ordered)  as total_ordered,
-                SUM(mart_purchase_order_items.quantity_received) as total_received,
-                SUM(mart_purchase_order_items.total_cost)        as total_cost
+                purchase_order_items.product_id,
+                purchase_order_items.item_name as product_name,
+                SUM(purchase_order_items.quantity_ordered)  as total_ordered,
+                SUM(purchase_order_items.quantity_received) as total_received,
+                SUM(purchase_order_items.total_cost)        as total_cost
             ')
             ->groupBy(
-                'mart_purchase_order_items.product_id',
-                'mart_purchase_order_items.product_name'
+                'purchase_order_items.product_id',
+                'purchase_order_items.item_name'
             )
             ->orderByDesc('total_cost')
             ->limit(10)

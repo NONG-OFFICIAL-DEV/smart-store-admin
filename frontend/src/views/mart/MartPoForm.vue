@@ -136,6 +136,7 @@
                 </v-chip>
               </div>
               <v-btn
+                v-if="!itemsLocked"
                 size="small"
                 color="primary"
                 variant="tonal"
@@ -147,6 +148,16 @@
               </v-btn>
             </div>
             <v-divider />
+
+            <v-alert
+              v-if="itemsLocked"
+              type="info"
+              variant="tonal"
+              density="compact"
+              rounded="lg"
+              class="ma-4 mb-0"
+              :text="t('po.items_locked_hint')"
+            />
 
             <!-- Empty state -->
             <div v-if="form.items.length === 0" class="text-center py-16">
@@ -234,6 +245,7 @@
                       variant="outlined"
                       rounded="lg"
                       hide-details
+                      :readonly="itemsLocked"
                       :rules="[r.required]"
                       @update:model-value="onProductSelect(item)"
                     >
@@ -269,6 +281,7 @@
                       rounded="lg"
                       hide-details
                       clearable
+                      :readonly="itemsLocked"
                       :no-data-text="t('unit.no_data')"
                       @update:model-value="onUnitSelect(item)"
                     />
@@ -284,6 +297,7 @@
                       variant="outlined"
                       rounded="lg"
                       hide-details
+                      :readonly="itemsLocked"
                     />
                   </v-col>
 
@@ -297,6 +311,7 @@
                       variant="outlined"
                       rounded="lg"
                       hide-details
+                      :readonly="itemsLocked"
                       :prefix="currencySymbol()"
                       />
                   </v-col>
@@ -308,6 +323,7 @@
                         {{ format(item.quantity_ordered * item.unit_cost) }}
                       </div>
                       <v-btn
+                        v-if="!itemsLocked"
                         icon="mdi-delete-outline"
                         size="x-small"
                         variant="text"
@@ -350,6 +366,7 @@
 
               <!-- Add row button -->
               <v-btn
+                v-if="!itemsLocked"
                 block
                 variant="tonal"
                 rounded="lg"
@@ -414,7 +431,7 @@
   import { useBranchStore } from '@/stores/branchStore'
   import { useProductStore } from '@/stores/productStore'
   import { useAuthStore } from '@/stores/authStore'
-  import { useMartPurchaseOrderStore } from '@/stores/martPurchaseOrderStore'
+  import { usePurchaseOrderStore } from '@/stores/purchaseOrderStore'
   import { useProductUnitStore } from '@/stores/productUnitStore'
   import { useAppUtils } from '@/composables/useAppUtils'
   import AppPageHeader from '@/components/customs/AppPageHeader.vue'
@@ -432,7 +449,7 @@
   const branchStore = useBranchStore()
   const productStore = useProductStore()
   const authStore = useAuthStore()
-  const poStore = useMartPurchaseOrderStore()
+  const poStore = usePurchaseOrderStore()
   const productUnit = useProductUnitStore()
 
   const formRef = ref(null)
@@ -499,12 +516,20 @@
     )
   )
 
+  // 'draft' deliberately excluded — the backend's direct-transition map
+  // only ever moves a PO forward (submitted/confirmed/cancelled), never
+  // back to draft; offering it here would just 422 if actually selected.
   const editableStatuses = computed(() => [
-    { value: 'draft', label: t('po.status.draft') },
     { value: 'submitted', label: t('po.status.submitted') },
     { value: 'confirmed', label: t('po.status.confirmed') },
     { value: 'cancelled', label: t('po.status.cancelled') }
   ])
+
+  // Matches the backend's own gate (PurchaseOrderService::update()) — items
+  // can only be replaced while draft/submitted.
+  const itemsLocked = computed(() =>
+    isEdit.value && po.value && !['draft', 'submitted'].includes(po.value.status)
+  )
 
   // ── Product / unit select handlers ────────────────────────────────────────
   const onProductSelect = async item => {
@@ -544,11 +569,29 @@
 
     saving.value = true
     try {
+      const payload = {
+        branch_id: form.branch_id,
+        supplier_id: form.supplier_id,
+        expected_delivery: form.expected_delivery,
+        notes: form.notes,
+        // Only send items while they're actually editable — once confirmed
+        // (or further along) the backend rejects an `items` key outright.
+        ...(itemsLocked.value ? {} : {
+          items: form.items.map(i => ({ target_type: 'product', ...i }))
+        }),
+        // Only send status if it actually changed — the backend's direct-
+        // transition map rejects re-sending the PO's own current status
+        // the same way it rejects an illegal jump (both look like "no
+        // listed transition from X to X"), and 'draft' was already dropped
+        // from editableStatuses above since it's never a valid target.
+        ...(isEdit.value && form.status !== po.value?.status ? { status: form.status } : {})
+      }
+
       if (isEdit.value) {
-        await poStore.updateOrder(route.params.id, form)
+        await poStore.updatePurchaseOrder(route.params.id, payload)
         notif(t('po.messages.updated'), { type: 'success' })
       } else {
-        await poStore.createOrder(form)
+        await poStore.createPurchaseOrder(payload)
         notif(t('po.messages.created'), { type: 'success' })
       }
       router.push({ name: 'inventory-purchase-orders' })
@@ -575,7 +618,8 @@
     // Load existing PO for edit
     if (isEdit.value) {
       try {
-        po.value = await poStore.fetchOrder(route.params.id)
+        await poStore.fetchPurchaseOrderById(route.params.id)
+        po.value = poStore.purchaseOrder
         const p = po.value
         form.branch_id = p.branch_id
         form.supplier_id = p.supplier_id
