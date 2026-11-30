@@ -7,7 +7,6 @@ use App\Models\CategoryTemplate;
 use App\Models\Menu;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class CategoryService extends BaseService
@@ -142,14 +141,13 @@ class CategoryService extends BaseService
 
     private function resolveInsertOrder(array $data): int
     {
-        $parentId = $data['parent_id'] ?? null;
         $requested = $data['sort_order'] ?? null;
 
         if (is_null($requested)) {
-            return (int) $this->siblingsOf($parentId)->max('sort_order') + 1;
+            return (int) Category::query()->max('sort_order') + 1;
         }
 
-        $this->siblingsOf($parentId)
+        Category::query()
             ->where('sort_order', '>=', $requested)
             ->increment('sort_order');
 
@@ -162,35 +160,19 @@ class CategoryService extends BaseService
             return;
         }
 
-        $parentId = $data['parent_id'] ?? $category->parent_id;
         $oldOrder = $category->sort_order;
         $newOrder = (int) $data['sort_order'];
 
         if ($newOrder > $oldOrder) {
-            $this->siblingsOf($parentId)
+            Category::query()
                 ->whereBetween('sort_order', [$oldOrder + 1, $newOrder])
                 ->where('id', '!=', $category->id)
                 ->decrement('sort_order');
         } else {
-            $this->siblingsOf($parentId)
+            Category::query()
                 ->whereBetween('sort_order', [$newOrder, $oldOrder - 1])
                 ->where('id', '!=', $category->id)
                 ->increment('sort_order');
         }
-    }
-
-    /**
-     * Categories sharing the same parent — a bare where('parent_id', null)
-     * matches zero rows in SQL (= NULL is never true), so every top-level
-     * (parentless) category's insert/reorder logic silently no-oped: new
-     * top-level categories always computed max()+1 against an empty result
-     * (always landing on sort_order=1), and reordering never shifted any
-     * other top-level sibling.
-     */
-    private function siblingsOf(?string $parentId): Builder
-    {
-        return is_null($parentId)
-            ? Category::whereNull('parent_id')
-            : Category::where('parent_id', $parentId);
     }
 }

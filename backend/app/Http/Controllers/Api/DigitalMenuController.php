@@ -111,7 +111,6 @@ class DigitalMenuController extends Controller
                 'id'          => $category->id,
                 'name'        => $category->name,
                 'description' => $category->description,
-                'image_url'   => $category->image_url,
                 'icon'        => $category->icon,
                 'color'       => $category->color,
                 'sort_order'  => $category->sort_order,

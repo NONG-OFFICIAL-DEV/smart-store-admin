@@ -20,11 +20,9 @@ class UpdateCategoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'parent_id' => ['nullable', 'uuid', 'exists:categories,id'],
             'name' => ['sometimes', 'required', 'string', 'max:100'],
             'name_km' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string'],
-            'image_url' => ['nullable', 'string'],
             'icon' => ['nullable', 'string', 'max:50'],
             'color' => ['nullable', 'string', 'max:7'],
             'type' => ['nullable', 'string', 'in:food,drink,dessert,alcohol,other'],

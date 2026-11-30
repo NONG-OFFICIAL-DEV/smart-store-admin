@@ -28,11 +28,9 @@ class Category extends BaseModel
     protected $fillable = [
         'tenant_id',
         'template_id',
-        'parent_id',
         'name',
         'name_km',
         'description',
-        'image_url',
         'icon',
         'color',
         // food | drink | dessert | alcohol | other
@@ -65,16 +63,6 @@ class Category extends BaseModel
     ];
 
     // ─── Relationships ────────────────────────────────────────────────────────
-    public function parent()
-    {
-        return $this->belongsTo(Category::class, 'parent_id');
-    }
-
-    public function children()
-    {
-        return $this->hasMany(Category::class, 'parent_id')->orderBy('sort_order');
-    }
-
     public function products()
     {
         return $this->hasMany(Product::class)->orderBy('sort_order');
