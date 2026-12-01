@@ -14,6 +14,7 @@ class ModifierGroup extends BaseModel
 
     protected $fillable = [
         'tenant_id',
+        'template_id',
         'name',
         'name_km',
         'selection_type',
@@ -34,6 +35,11 @@ class ModifierGroup extends BaseModel
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function template()
+    {
+        return $this->belongsTo(ModifierGroupTemplate::class, 'template_id');
     }
 
     public function options()

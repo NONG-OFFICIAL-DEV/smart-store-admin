@@ -22,6 +22,7 @@ class ModifierOption extends BaseModel
 
     protected $fillable = [
         'group_id',
+        'template_id',
         'name',
         'price_adjustment',
         'is_available',
@@ -39,5 +40,10 @@ class ModifierOption extends BaseModel
     public function group()
     {
         return $this->belongsTo(ModifierGroup::class, 'group_id');
+    }
+
+    public function template()
+    {
+        return $this->belongsTo(ModifierOptionTemplate::class, 'template_id');
     }
 }

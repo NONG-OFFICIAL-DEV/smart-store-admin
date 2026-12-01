@@ -88,7 +88,9 @@
     "users_roles": "Users & Roles",
     "quick_sale": "Quick Sale",
     "ops": "Operations",
-    "business": "Business"
+    "business": "Business",
+    "system_modifier_groups": "Modifier Groups",
+    "configuration": "Configuration"
   },
   "branch_switcher": {
     "select": "Select branch"
@@ -3449,7 +3451,8 @@
       "delete_title": "Delete option group?",
       "delete_message_used_one": "\"{name}\" is used by 1 product. Deleting it will remove it from that product.",
       "delete_message_used_other": "\"{name}\" is used by {n} products. Deleting it will remove it from all of them.",
-      "delete_message_unused": "Are you sure you want to delete \"{name}\"?"
+      "delete_message_unused": "Are you sure you want to delete \"{name}\"?",
+      "add_from_templates": "Add from templates"
     },
     "page": {
       "title": "Modifier Groups",
@@ -3475,6 +3478,14 @@
       "delete_group_message": "Are you sure you want to delete this group?",
       "delete_option_title": "Delete Option?",
       "delete_option_message": "Are you sure you want to delete this option?"
+    },
+    "from_templates": {
+      "title": "Add from templates",
+      "subtitle": "Start from a ready-made option group instead of building your own from scratch.",
+      "empty": "No templates available for your business type yet.",
+      "add": "Add",
+      "added": "Added to your option groups",
+      "add_failed": "Could not add this template. Please try again."
     }
   },
   "reservations": {
@@ -4672,6 +4683,39 @@
       "z_report_opened": "Opened",
       "z_report_closed": "Closed",
       "z_report_printed_at": "Printed"
+    }
+  },
+  "modifier_group_templates": {
+    "title": "Modifier Group Templates",
+    "subtitle": "Curate the shared choices catalog tenants can add to their own products",
+    "tab": {
+      "add_template": "Add template",
+      "header_name": "Name",
+      "header_business_types": "Business types",
+      "header_choices": "Choices",
+      "header_groups": "Tenant copies",
+      "header_actions": "Actions",
+      "groups_count": "No copies | {n} copy | {n} copies",
+      "inactive_badge": "Inactive",
+      "empty": "No templates yet",
+      "filter_business_type": "Business type",
+      "created": "Template created",
+      "updated": "Template updated",
+      "save_failed": "Failed to save template",
+      "delete_title": "Delete template?",
+      "delete_message": "Are you sure you want to delete \"{name}\"? Tenants who already copied it keep their own copy.",
+      "delete_failed": "Failed to delete template"
+    },
+    "drawer": {
+      "add_title": "Add template",
+      "edit_title": "Edit template",
+      "subtitle": "A tenant gets a real copy of this when they add it from templates — editing this template afterward never changes their copy, including price.",
+      "business_types_label": "Business types",
+      "business_types_placeholder": "Select which business types get this template",
+      "is_active_label": "Active",
+      "is_active_hint": "Inactive templates are hidden from \"+ Add from templates\".",
+      "save_template": "Save template",
+      "choice_header_price": "Starting price"
     }
   }
 }

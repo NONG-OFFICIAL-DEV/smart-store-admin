@@ -321,15 +321,8 @@ export const SIDEBAR_MENU = [
         titleKey: 'billing.title',
         icon: 'mdi-credit-card-outline',
         path: '/tenants-billing',
- 
+
         visible: ctx => !ctx.isSuperAdmin
-      },
-      {
-        key: 'integrations',
-        titleKey: 'menu.integrations',
-        icon: 'mdi-puzzle-outline',
-        path: '/system/integrations',
-        visible: ctx => ctx.isSuperAdmin
       },
       {
         key: 'roles',
@@ -340,25 +333,47 @@ export const SIDEBAR_MENU = [
         visible: ctx => !ctx.isSuperAdmin
       },
       {
-        key: 'permissions',
-        titleKey: 'menu.access_rights',
-        icon: 'mdi-lock-outline',
-        path: '/role-permissions',
-        visible: ctx => ctx.isSuperAdmin
-      },
-      {
-        key: 'system-categories',
-        titleKey: 'menu.system_categories',
-        icon: 'mdi-tag-multiple-outline',
-        path: '/system-categories',
-        visible: ctx => ctx.isSuperAdmin
-      },
-      {
         key: 'activity-log',
         titleKey: 'menu.activity_log',
         icon: 'mdi-history',
         path: '/audit-logs',
         visible: ctx => ctx.isSuperAdmin
+      }
+    ]
+  },
+
+  // ── Configuration — super-admin-only platform/template settings, split
+  //    out of System so that group stays tenant-facing-first (Settings,
+  //    Cash Registers, Billing, Roles) plus just the Activity Log monitor.
+  {
+    key: 'configuration',
+    titleKey: 'menu.configuration',
+    icon: 'mdi-cogs',
+    visible: ctx => ctx.isSuperAdmin,
+    children: [
+      {
+        key: 'integrations',
+        titleKey: 'menu.integrations',
+        icon: 'mdi-puzzle-outline',
+        path: '/system/integrations'
+      },
+      {
+        key: 'permissions',
+        titleKey: 'menu.access_rights',
+        icon: 'mdi-lock-outline',
+        path: '/role-permissions'
+      },
+      {
+        key: 'system-categories',
+        titleKey: 'menu.system_categories',
+        icon: 'mdi-tag-multiple-outline',
+        path: '/system-categories'
+      },
+      {
+        key: 'system-modifier-groups',
+        titleKey: 'menu.system_modifier_groups',
+        icon: 'mdi-format-list-checks',
+        path: '/system-modifier-groups'
       }
     ]
   }

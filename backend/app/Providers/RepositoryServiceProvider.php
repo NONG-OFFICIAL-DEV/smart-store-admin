@@ -25,6 +25,7 @@ use App\Repositories\Contracts\LoyaltyRewardRepositoryInterface;
 use App\Repositories\Contracts\LoyaltyTransactionRepositoryInterface;
 use App\Repositories\Contracts\MenuRepositoryInterface;
 use App\Repositories\Contracts\ModifierGroupRepositoryInterface;
+use App\Repositories\Contracts\ModifierGroupTemplateRepositoryInterface;
 use App\Repositories\Contracts\ModifierOptionRepositoryInterface;
 use App\Repositories\Contracts\NotificationRepositoryInterface;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
@@ -69,6 +70,7 @@ use App\Repositories\Eloquent\LoyaltyRewardRepository;
 use App\Repositories\Eloquent\LoyaltyTransactionRepository;
 use App\Repositories\Eloquent\MenuRepository;
 use App\Repositories\Eloquent\ModifierGroupRepository;
+use App\Repositories\Eloquent\ModifierGroupTemplateRepository;
 use App\Repositories\Eloquent\ModifierOptionRepository;
 use App\Repositories\Eloquent\NotificationRepository;
 use App\Repositories\Eloquent\PaymentRepository;
@@ -122,6 +124,7 @@ class RepositoryServiceProvider extends ServiceProvider
         CategoryRepositoryInterface::class => CategoryRepository::class,
         CategoryTemplateRepositoryInterface::class => CategoryTemplateRepository::class,
         ModifierGroupRepositoryInterface::class => ModifierGroupRepository::class,
+        ModifierGroupTemplateRepositoryInterface::class => ModifierGroupTemplateRepository::class,
         ModifierOptionRepositoryInterface::class => ModifierOptionRepository::class,
         PromotionRepositoryInterface::class => PromotionRepository::class,
         CouponRepositoryInterface::class => CouponRepository::class,

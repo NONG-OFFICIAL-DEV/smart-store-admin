@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ModifierGroup;
+use App\Models\ModifierGroupTemplate;
 use App\Models\ModifierOption;
 use App\Repositories\Contracts\ModifierGroupRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -57,6 +58,59 @@ class ModifierGroupService extends BaseService
     public function delete(ModifierGroup $modifierGroup): bool
     {
         return $this->repository->delete($modifierGroup);
+    }
+
+    /**
+     * "+ Add from templates" — a REAL copy (new tenant-owned group row,
+     * new tenant-owned option rows), never a reference to the template.
+     * Editing the template afterward never touches this copy — in
+     * particular, each copied option's price_adjustment is the template's
+     * current starting price at copy time, then belongs entirely to this
+     * tenant from that point on (same price-customization guarantee the
+     * Category template system gives for color/description).
+     *
+     * Reuses groupAttributes() so the single/multiple -> max_selections
+     * forcing and is_required -> min_selections derivation stay in exactly
+     * one place, same as plain create().
+     */
+    public function createFromTemplate(ModifierGroupTemplate $template, Request $request): ModifierGroup
+    {
+        $tenantId = $this->tenantResolver->resolve($request);
+
+        return DB::transaction(function () use ($template, $tenantId) {
+            // Bool-cast is_required/allow_custom_value rather than trusting
+            // them as-is — both are NOT NULL columns on modifier_groups,
+            // and a template whose in-memory instance never had these
+            // explicitly set (e.g. omitted from the create payload, left
+            // to the DB's own column default) would otherwise propagate a
+            // literal null here and violate that constraint.
+            $data = $this->groupAttributes([
+                'name' => $template->name,
+                'name_km' => $template->name_km,
+                'selection_type' => $template->selection_type ?? 'single',
+                'max_selections' => $template->max_selections,
+                'is_required' => (bool) $template->is_required,
+                'allow_custom_value' => (bool) $template->allow_custom_value,
+                'custom_suffix' => $template->custom_suffix,
+            ]);
+            $data['tenant_id'] = $tenantId;
+            $data['template_id'] = $template->id;
+
+            $group = $this->repository->create($data);
+
+            foreach ($template->optionTemplates as $optionTemplate) {
+                $group->options()->create([
+                    'name' => $optionTemplate->name,
+                    'price_adjustment' => $optionTemplate->price_adjustment,
+                    'is_default' => $optionTemplate->is_default,
+                    'is_available' => true,
+                    'sort_order' => $optionTemplate->sort_order,
+                    'template_id' => $optionTemplate->id,
+                ]);
+            }
+
+            return $group->load('options');
+        });
     }
 
     // min_selections is never client-settable — derived from is_required

@@ -1,6 +1,15 @@
 <template>
   <div>
-    <div class="d-flex align-center justify-end mb-4">
+    <div class="d-flex align-center justify-end flex-wrap ga-2 mb-4">
+      <v-btn
+        variant="outlined"
+        rounded="lg"
+        class="text-none"
+        prepend-icon="mdi-content-copy"
+        @click="openFromTemplates"
+      >
+        {{ t('modifiers.options_tab.add_from_templates') }}
+      </v-btn>
       <v-btn
         color="primary"
         variant="flat"
@@ -96,6 +105,51 @@
       :loading="groupSaving"
       @saved="handleGroupSaved"
     />
+
+    <v-dialog v-model="fromTemplatesOpen" max-width="480">
+      <v-card rounded="lg">
+        <v-card-title class="text-body-large font-weight-bold">
+          {{ t('modifiers.from_templates.title') }}
+        </v-card-title>
+        <v-card-subtitle>{{ t('modifiers.from_templates.subtitle') }}</v-card-subtitle>
+        <v-card-text>
+          <v-progress-linear v-if="templatesLoading" indeterminate class="mb-3" />
+          <div v-else-if="!availableTemplates.length" class="text-center py-6 text-medium-emphasis">
+            {{ t('modifiers.from_templates.empty') }}
+          </div>
+          <v-list v-else density="comfortable">
+            <v-list-item
+              v-for="template in availableTemplates"
+              :key="template.id"
+              :title="template.name"
+              :subtitle="template.name_km"
+            >
+              <template #prepend>
+                <v-icon icon="mdi-format-list-checks" class="me-3" />
+              </template>
+              <template #append>
+                <v-btn
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  class="text-none"
+                  :loading="addingTemplateId === template.id"
+                  @click="addFromTemplate(template)"
+                >
+                  {{ t('modifiers.from_templates.add') }}
+                </v-btn>
+              </template>
+            </v-list-item>
+          </v-list>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" class="text-none" @click="fromTemplatesOpen = false">
+            {{ t('btn.close') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -104,12 +158,15 @@
   import { useI18n } from 'vue-i18n'
   import { AppTable, useAppUtils } from '@nong-official-dev/core'
   import { useModifierGroupStore } from '@/stores/modifierGroupStore'
+  import { useAuthStore } from '@/stores/authStore'
   import { getAllModifierGroupsApi } from '@/api/modifierGroupService'
+  import { getAllModifierGroupTemplatesApi } from '@/api/modifierGroupTemplateService'
   import OptionGroupDrawer from '@/components/products/OptionGroupDrawer.vue'
 
   const { t } = useI18n()
   const { confirm, notif } = useAppUtils()
   const groupStore = useModifierGroupStore()
+  const authStore = useAuthStore()
 
   const tableRef = ref(null)
   const groupDialog = ref(false)
@@ -176,6 +233,39 @@
       }
     } finally {
       groupSaving.value = false
+    }
+  }
+
+  // ── "+ Add from templates" ───────────────────────────────────────────────
+  const fromTemplatesOpen = ref(false)
+  const availableTemplates = ref([])
+  const templatesLoading = ref(false)
+  const addingTemplateId = ref(null)
+
+  async function openFromTemplates() {
+    fromTemplatesOpen.value = true
+    templatesLoading.value = true
+    try {
+      const { data } = await getAllModifierGroupTemplatesApi({
+        perPage: -1,
+        business_type_id: authStore.business_type_id || undefined
+      })
+      availableTemplates.value = data.data
+    } finally {
+      templatesLoading.value = false
+    }
+  }
+
+  async function addFromTemplate(template) {
+    addingTemplateId.value = template.id
+    try {
+      await groupStore.createModifierGroupFromTemplate(template.id)
+      tableRef.value?.refresh()
+      notif(t('modifiers.from_templates.added'), { type: 'success' })
+    } catch {
+      notif(t('modifiers.from_templates.add_failed'), { type: 'error' })
+    } finally {
+      addingTemplateId.value = null
     }
   }
 

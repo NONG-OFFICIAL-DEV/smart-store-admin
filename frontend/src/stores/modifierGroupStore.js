@@ -4,7 +4,8 @@ import {
   getModifierGroupByIdApi,
   createModifierGroupApi,
   updateModifierGroupApi,
-  deleteModifierGroupApi
+  deleteModifierGroupApi,
+  createModifierGroupFromTemplateApi
 } from '../api/modifierGroupService'
 
 export const useModifierGroupStore = defineStore('modifierGroup', {
@@ -44,6 +45,9 @@ export const useModifierGroupStore = defineStore('modifierGroup', {
     async deleteModifierGroup(id) {
       await deleteModifierGroupApi(id)
       this.modifierGroups = this.modifierGroups.filter(item => item.id !== id)
+    },
+    async createModifierGroupFromTemplate(templateId) {
+      return createModifierGroupFromTemplateApi(templateId)
     }
   }
 })

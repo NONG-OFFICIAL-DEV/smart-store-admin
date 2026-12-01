@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\CategoryTemplateController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductVariantController;
 use App\Http\Controllers\Api\ModifierGroupController;
+use App\Http\Controllers\Api\ModifierGroupTemplateController;
 use App\Http\Controllers\Api\ModifierOptionController;
 use App\Http\Controllers\Api\BranchProductOverrideController;
 
@@ -225,6 +226,10 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
         // (see below), so a tenant can browse "+ Add from templates".
         Route::apiResource('category-templates', CategoryTemplateController::class)
             ->except(['index', 'show']);
+
+        // Modifier group templates — same split as category templates above.
+        Route::apiResource('modifier-group-templates', ModifierGroupTemplateController::class)
+            ->except(['index', 'show']);
     });
 
     // Tenant's own billing read — stays open to any authenticated tenant user
@@ -256,6 +261,10 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
     // superadmin-only (see the apiResource above).
     Route::get('/category-templates', [CategoryTemplateController::class, 'index']);
     Route::get('/category-templates/{category_template}', [CategoryTemplateController::class, 'show']);
+
+    // Modifier group templates — same read-only/superadmin split.
+    Route::get('/modifier-group-templates', [ModifierGroupTemplateController::class, 'index']);
+    Route::get('/modifier-group-templates/{modifier_group_template}', [ModifierGroupTemplateController::class, 'show']);
 
     // ── Branches ──────────────────────────────────────────────────────────────
     // Pre-existing finer-grained codes (view/delete) honored here instead of
@@ -366,6 +375,7 @@ Route::prefix('v1')->middleware(['jwt.auth', 'password.changed', 'subscription.a
         Route::prefix('modifier-groups/{modifierGroup}')->group(function () {
             Route::apiResource('options', ModifierOptionController::class)->shallow();
         });
+        Route::post('modifier-groups/from-template/{modifier_group_template}', [ModifierGroupController::class, 'storeFromTemplate']);
         Route::apiResource('branch-product-overrides', BranchProductOverrideController::class);
     });
     // Read-only product lookups — used broadly across POS/kitchen/ordering flows

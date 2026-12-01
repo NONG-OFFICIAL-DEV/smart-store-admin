@@ -7,6 +7,7 @@ use App\Http\Requests\StoreModifierGroupRequest;
 use App\Http\Requests\UpdateModifierGroupRequest;
 use App\Http\Resources\ModifierGroupResource;
 use App\Models\ModifierGroup;
+use App\Models\ModifierGroupTemplate;
 use App\Models\Product;
 use App\Services\ModifierGroupService;
 use App\Traits\ApiResponse;
@@ -53,6 +54,13 @@ class ModifierGroupController extends Controller
     public function show(ModifierGroup $modifier_group): JsonResponse
     {
         return $this->success(new ModifierGroupResource($modifier_group->load('options')));
+    }
+
+    public function storeFromTemplate(ModifierGroupTemplate $modifierGroupTemplate, Request $request): JsonResponse
+    {
+        $modifierGroup = $this->modifierGroups->createFromTemplate($modifierGroupTemplate, $request);
+
+        return $this->created(new ModifierGroupResource($modifierGroup), 'Modifier group created from template successfully.');
     }
 
     public function update(UpdateModifierGroupRequest $request, ModifierGroup $modifier_group): JsonResponse

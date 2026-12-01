@@ -247,6 +247,15 @@ const routes = [
         meta: { requiresAuth: true, transition: 'fade', superAdminAccessible: true, adminOnly: true }
       },
       {
+        path: '/system-modifier-groups',
+        name: 'SystemModifierGroups',
+        component: () => import('@/views/products/ModifierGroupTemplatesTab.vue'),
+        // Platform-owned modifier_group_templates — same manual "+ Add from
+        // templates" copy flow as category templates, but no signup
+        // auto-seed (see ModifierGroupTemplate.php).
+        meta: { requiresAuth: true, transition: 'fade', superAdminAccessible: true, adminOnly: true }
+      },
+      {
         path: '/branch-menus',
         name: 'BranchMenus',
         redirect: { path: '/menu-management' }
