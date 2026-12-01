@@ -213,13 +213,6 @@
             <template #item.actions="{ item }">
               <div class="d-flex gap-1">
                 <v-btn
-                  icon="mdi-arrow-top-right"
-                  size="small"
-                  variant="text"
-                  color="primary"
-                  :to="`/product-details/${item.id}`"
-                />
-                <v-btn
                   icon="mdi-pencil-outline"
                   size="small"
                   variant="text"
@@ -444,13 +437,13 @@
   })
 
   // ── Navigation ────────────────────────────────────────────────────────────────
-  const openCreate = () => router.push('/products/create')
-  const openEdit = item => router.push(`/products/${item.id}/edit`)
+  const openCreate = () => router.push({ name: 'ProductCreate' })
+  const openEdit = item => router.push({ name: 'ProductPage', params: { id: item.id } })
 
   // ── Toggle availability ───────────────────────────────────────────────────────
   const toggleAvailability = async item => {
     try {
-      await productStore.updateProduct(item.id, {
+      await productStore.updateProductV2(item.id, {
         is_available: item.is_available
       })
       notif(`${item.name} ${item.is_available ? 'enabled' : 'disabled'}`, {
@@ -465,7 +458,7 @@
   // ── Toggle featured ────────────────────────────────────────────────────────────
   const toggleFeatured = async item => {
     try {
-      await productStore.updateProduct(item.id, {
+      await productStore.updateProductV2(item.id, {
         is_featured: item.is_featured
       })
       notif(`${item.name} ${item.is_featured ? 'featured' : 'unfeatured'}`, {

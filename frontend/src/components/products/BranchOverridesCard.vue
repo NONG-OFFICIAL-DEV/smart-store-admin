@@ -94,7 +94,10 @@
   import { useCurrency } from '@/composables/useCurrency_v2.js'
 
   const props = defineProps({
-    productId: { type: String, required: true },
+    // null/absent = the product doesn't exist yet (create mode) — rows are
+    // all defaults (no override) and only persisted via flush(), once the
+    // real id exists.
+    productId: { type: String, default: null },
     basePrice: { type: [Number, String], default: 0 },
     allowPriceOverride: { type: Boolean, default: true }
   })
@@ -126,12 +129,15 @@
         await branchStore.fetchBranches({ perPage: -1 })
       }
 
-      const res = await getAllBranchProductOverridesApi({
-        product_id: props.productId,
-        perPage: -1
-      })
-      const overrides = res.data.data.data ?? res.data.data
-      const byBranch = Object.fromEntries(overrides.map(o => [o.branch_id, o]))
+      let byBranch = {}
+      if (props.productId) {
+        const res = await getAllBranchProductOverridesApi({
+          product_id: props.productId,
+          perPage: -1
+        })
+        const overrides = res.data.data.data ?? res.data.data
+        byBranch = Object.fromEntries(overrides.map(o => [o.branch_id, o]))
+      }
 
       rows.value = branches.value.map(b => {
         const existing = byBranch[b.id]
@@ -154,7 +160,7 @@
     }
   }
 
-  async function persistRow(row) {
+  async function persistRow(row, productId) {
     if (isNoOverride(row)) {
       if (row.overrideId) {
         await deleteBranchProductOverrideApi(row.overrideId)
@@ -163,7 +169,7 @@
     } else {
       const payload = {
         branch_id: row.branchId,
-        product_id: props.productId,
+        product_id: productId,
         override_price: row.overridePrice === '' ? null : row.overridePrice,
         is_available: row.isAvailable
       }
@@ -175,16 +181,19 @@
     row.original = { overridePrice: row.overridePrice, isAvailable: row.isAvailable }
   }
 
-  // Called by ProductFormPage's own "Save changes" button — there is
+  // Called by ProductPage's own "Save changes" button — there is
   // deliberately no separate save control on this card itself (editing a
   // row here then clicking the page's main save button used to silently
-  // discard the row edit, since the two were unrelated actions).
-  async function flush() {
+  // discard the row edit, since the two were unrelated actions). Accepts an
+  // explicit product id so a just-created product (whose id doesn't yet
+  // exist when this component mounted) can flush correctly too.
+  async function flush(newProductId) {
+    const targetId = newProductId ?? props.productId
     const dirty = rows.value.filter(isRowDirty)
     if (!dirty.length) return
     savingAll.value = true
     try {
-      await Promise.all(dirty.map(persistRow))
+      await Promise.all(dirty.map(row => persistRow(row, targetId)))
     } finally {
       savingAll.value = false
     }

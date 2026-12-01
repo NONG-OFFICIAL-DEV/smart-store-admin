@@ -1,7 +1,7 @@
 <template>
-  <v-card rounded="xl" border elevation="0" class="mb-4">
+  <v-card rounded="lg" border elevation="0" class="mb-4">
     <!-- Header -->
-    <div class="d-flex align-center justify-space-between px-5 pt-5 pb-3">
+    <div class="d-flex align-center justify-space-between px-4 mb-1">
       <div>
         <p class="text-body-large font-weight-semibold mb-0">
           {{ $t('unit.title') }}
@@ -21,234 +21,152 @@
     </div>
     <v-divider />
 
-    <!-- Info banner -->
+    <!-- "How units work" — collapsed by default, expands on click -->
     <div class="px-5 mt-3 mb-2">
-      <v-alert type="info" variant="tonal" density="compact" rounded="lg">
-        <template #title>
-         {{ t('unit.how_title') }}
-        </template>
-        {{ t('unit.how_desc') }}
-      </v-alert>
+      <button
+        type="button"
+        class="how-units-toggle"
+        @click="howUnitsOpen = !howUnitsOpen"
+      >
+        <v-icon icon="mdi-information-outline" size="16" color="primary" />
+        <span class="text-body-small font-weight-medium text-primary">
+          {{ t('unit.how_title') }}
+        </span>
+        <v-icon
+          :icon="howUnitsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          size="18"
+          color="primary"
+        />
+      </button>
+      <v-expand-transition>
+        <v-alert
+          v-if="howUnitsOpen"
+          type="info"
+          variant="tonal"
+          density="compact"
+          rounded="lg"
+          class="mt-2"
+        >
+          {{ t('unit.how_desc') }}
+        </v-alert>
+      </v-expand-transition>
     </div>
     <v-divider />
 
-    <!-- Unit rows -->
-    <div class="pa-3 d-flex flex-column" style="gap: 8px">
-      <!-- Loading skeletons -->
-      <template v-if="unitStore.loading">
-        <v-skeleton-loader
-          v-for="n in 2"
-          :key="n"
-          type="list-item-two-line"
-          rounded="lg"
-        />
-      </template>
+    <!-- Loading skeletons -->
+    <div v-if="!isDraft && unitStore.loading" class="pa-3 d-flex flex-column" style="gap: 8px">
+      <v-skeleton-loader
+        v-for="n in 2"
+        :key="n"
+        type="list-item-two-line"
+        rounded="lg"
+      />
+    </div>
 
-      <!-- Empty state -->
-      <div v-else-if="!unitStore.units.length" class="text-center py-10">
-        <v-icon
-          icon="mdi-package-variant-remove"
-          size="52"
-          color="grey-lighten-1"
-          class="mb-3"
-        />
-        <div class="text-body-medium font-weight-medium text-grey mb-1">
-          {{ t('unit.no_data') }}
-        </div>
-        <p class="text-body-small text-grey mb-4">{{ t('unit.no_data_desc') }}</p>
-        <v-btn
-          color="primary"
-          variant="flat"
-          size="small"
-          rounded="lg"
-          prepend-icon="mdi-plus"
-          @click="openCreate"
-        >
-          {{ t('unit.add_first_unit') }}
-        </v-btn>
+    <!-- Empty state -->
+    <div v-else-if="!sortedUnits.length" class="text-center py-10">
+      <v-icon
+        icon="mdi-package-variant-remove"
+        size="52"
+        color="grey-lighten-1"
+        class="mb-3"
+      />
+      <div class="text-body-medium font-weight-medium text-grey mb-1">
+        {{ t('unit.no_data') }}
       </div>
+      <p class="text-body-small text-grey mb-4">{{ t('unit.no_data_desc') }}</p>
+      <v-btn
+        color="primary"
+        variant="flat"
+        size="small"
+        rounded="lg"
+        prepend-icon="mdi-plus"
+        @click="openCreate"
+      >
+        {{ t('unit.add_first_unit') }}
+      </v-btn>
+    </div>
 
-      <!-- Unit rows -->
-      <template v-else>
-        <div v-for="item in sortedUnits" :key="item.id" class="unit-row">
-          <!-- Row summary -->
-          <div class="unit-row-summary" @click="toggleExpand(item.id)">
-            <!-- Icon -->
-            <div class="unit-icon-wrap">
-              <v-icon
-                :icon="
-                  item.qty_per_base > 1
-                    ? 'mdi-package-variant'
-                    : 'mdi-cube-outline'
-                "
-                size="18"
-                color="grey"
-              />
-            </div>
-
-            <!-- Name block -->
-            <div class="unit-name-block">
-              <div class="d-flex align-center" style="gap: 6px">
-                <span class="text-body-medium font-weight-bold">
-                  {{ item.unit_label || item.unit_name }}
-                </span>
-                <v-chip
-                  v-if="item.is_base_unit"
-                  size="x-small"
-                  color="success"
-                  variant="tonal"
-                  rounded="lg"
-                >
-                  {{ t('unit.base') }}
-                </v-chip>
-              </div>
-              <div class="text-body-small text-medium-emphasis">
-                {{ item.unit_name }}
-              </div>
-            </div>
-
-            <!-- Metrics -->
-            <div class="unit-metrics">
-              <div class="metric-block">
-                <div class="metric-label">{{ t('unit.headers.qty') }}</div>
-                <!-- Qty -->
-                <v-chip
-                  size="small"
-                  variant="tonal"
-                  rounded="lg"
-                  class="qty-chip"
-                >
-                  × {{ item.qty_per_base }}
-                </v-chip>
-              </div>
-
-              <!-- Retail price -->
-              <div class="metric-block">
-                <div class="metric-label">{{ t('unit.headers.retail') }}</div>
-                <div class="text-body-medium font-weight-bold text-primary">
-                  {{ format(item.retail_price) }}
-                </div>
-              </div>
-
-              <!-- Margin -->
-              <div class="metric-block">
-                <div class="metric-label">{{ t('unit.headers.margin') }}</div>
-                <template v-if="item.cost_price">
-                  <v-chip
-                    :color="
-                      marginPct(item.retail_price, item.cost_price) >= 30
-                        ? 'success'
-                        : marginPct(item.retail_price, item.cost_price) >= 10
-                          ? 'warning'
-                          : 'error'
-                    "
-                    size="x-small"
-                    variant="tonal"
-                  >
-                    {{ marginPct(item.retail_price, item.cost_price) }}%
-                  </v-chip>
-                </template>
-                <span v-else class="text-body-small text-medium-emphasis">—</span>
-              </div>
-
-              <!-- Active toggle -->
-              <v-switch
-                :model-value="item.is_active"
+    <!-- Unit table — same shape as the Sizes table above it, for a
+         consistent look across every list on this page. -->
+    <v-table v-else density="comfortable">
+      <thead>
+        <tr>
+          <th>{{ t('unit.headers.unit') }}</th>
+          <th>{{ t('unit.headers.qty') }}</th>
+          <th>{{ t('unit.headers.retail') }}</th>
+          <th>{{ t('unit.headers.wholesale') }}</th>
+          <th>{{ t('unit.cost_price') }}</th>
+          <th>{{ t('unit.headers.margin') }}</th>
+          <th class="text-center">{{ t('unit.headers.active') }}</th>
+          <th class="text-end">{{ t('products.detail.edit') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in sortedUnits" :key="item.id">
+          <td>
+            <div class="d-flex align-center flex-wrap" style="gap: 6px">
+              <span class="font-weight-medium">
+                {{ item.unit_label || item.unit_name }}
+              </span>
+              <v-chip
+                v-if="item.is_base_unit"
+                size="x-small"
                 color="success"
-                density="compact"
-                hide-details
-                class="unit-switch"
-                @click.stop
-                @change="toggleActive(item)"
-              />
+                variant="tonal"
+              >
+                {{ t('unit.base') }}
+              </v-chip>
             </div>
-
-            <!-- Actions -->
-            <div class="unit-actions" @click.stop>
-              <v-btn
-                icon="mdi-pencil-outline"
-                size="small"
-                variant="text"
-                @click="openEdit(item)"
-              />
-              <v-btn
-                icon="mdi-delete-outline"
-                size="small"
-                variant="text"
-                color="error"
-                @click="confirmDelete(item)"
-              />
-            </div>
-
-            <!-- Expand chevron -->
+          </td>
+          <td>× {{ item.qty_per_base }}</td>
+          <td>{{ format(item.retail_price) }}</td>
+          <td>
+            <span v-if="item.wholesale_price">{{ format(item.wholesale_price) }}</span>
+            <span v-else class="text-medium-emphasis">—</span>
+          </td>
+          <td>
+            <span v-if="item.cost_price">{{ format(item.cost_price) }}</span>
+            <span v-else class="text-medium-emphasis">—</span>
+          </td>
+          <td>
+            <v-chip
+              v-if="item.cost_price"
+              :color="marginColor(item)"
+              size="x-small"
+              variant="tonal"
+            >
+              {{ marginPct(item.retail_price, item.cost_price) }}%
+            </v-chip>
+            <span v-else class="text-medium-emphasis">—</span>
+          </td>
+          <td class="text-center">
+            <v-switch
+              :model-value="item.is_active"
+              color="success"
+              density="compact"
+              hide-details
+              @change="toggleActive(item)"
+            />
+          </td>
+          <td class="text-end">
             <v-btn
-              :icon="
-                expandedIds.has(item.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'
-              "
+              icon="mdi-pencil-outline"
               size="small"
               variant="text"
-              class="expand-btn"
+              @click="openEdit(item)"
             />
-          </div>
-
-          <!-- Expanded detail panel -->
-          <v-expand-transition>
-            <div v-if="expandedIds.has(item.id)" class="unit-detail">
-              <v-divider />
-              <div class="detail-grid pa-3">
-                <div class="detail-cell">
-                  <div class="detail-label">{{ t('unit.headers.retail') }}</div>
-                  <div class="text-body-medium font-weight-bold text-primary">
-                    {{ format(item.retail_price) }}
-                  </div>
-                </div>
-                <div class="detail-cell">
-                  <div class="detail-label">
-                    {{ t('unit.headers.wholesale') }}
-                  </div>
-                  <div
-                    v-if="item.wholesale_price"
-                    class="text-body-medium font-weight-bold text-success"
-                  >
-                    {{ format(item.wholesale_price) }}
-                  </div>
-                  <span v-else class="text-body-small text-medium-emphasis">
-                    —
-                  </span>
-                </div>
-                <div class="detail-cell">
-                  <div class="detail-label">{{ $t('unit.cost_price') }}</div>
-                  <div v-if="item.cost_price" class="text-body-medium">
-                    {{ format(item.cost_price) }}
-                  </div>
-                  <span v-else class="text-body-small text-medium-emphasis">
-                    —
-                  </span>
-                </div>
-                <div class="detail-cell">
-                  <div class="detail-label">
-                    {{ t('unit.headers.barcode') }}
-                  </div>
-                  <div
-                    v-if="item.barcode"
-                    class="d-flex align-center"
-                    style="gap: 4px"
-                  >
-                    <v-icon icon="mdi-barcode" size="14" />
-                    <span class="text-body-small font-weight-medium">
-                      {{ item.barcode }}
-                    </span>
-                  </div>
-                  <span v-else class="text-body-small text-medium-emphasis">
-                    —
-                  </span>
-                </div>
-              </div>
-            </div>
-          </v-expand-transition>
-        </div>
-      </template>
-    </div>
+            <v-btn
+              icon="mdi-delete-outline"
+              size="small"
+              variant="text"
+              color="error"
+              @click="confirmDelete(item)"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </v-table>
 
     <!-- Dialog -->
     <ProductUnitDialog
@@ -269,7 +187,9 @@
   import ProductUnitDialog from '@/components/products/ProductUnitDialog.vue'
 
   const props = defineProps({
-    productId: { type: [String, Number], required: true }
+    // null/absent = the product doesn't exist yet (create mode) — units are
+    // held locally and only persisted via flush(), once the real id exists.
+    productId: { type: [String, Number], default: null }
   })
 
   const { format } = useCurrency()
@@ -277,21 +197,28 @@
   const { confirm, notif } = useAppUtils()
   const unitStore = useProductUnitStore()
 
+  const howUnitsOpen = ref(false)
   const dialog = ref(false)
   const selectedUnit = ref(null)
   const saving = ref(false)
-  const expandedIds = ref(new Set())
+
+  const isDraft = computed(() => !props.productId)
+  const draftUnits = ref([])
+  let draftCounter = 0
 
   const sortedUnits = computed(() =>
-    [...unitStore.units].sort((a, b) => a.qty_per_base - b.qty_per_base)
+    [...(isDraft.value ? draftUnits.value : unitStore.units)].sort(
+      (a, b) => a.qty_per_base - b.qty_per_base
+    )
   )
 
   const marginPct = (sell, cost) => (((sell - cost) / sell) * 100).toFixed(1)
 
-  const toggleExpand = id => {
-    const s = new Set(expandedIds.value)
-    s.has(id) ? s.delete(id) : s.add(id)
-    expandedIds.value = s
+  const marginColor = item => {
+    const pct = marginPct(item.retail_price, item.cost_price)
+    if (pct >= 30) return 'success'
+    if (pct >= 10) return 'warning'
+    return 'error'
   }
 
   const openCreate = () => {
@@ -304,6 +231,25 @@
   }
 
   const handleSave = async payload => {
+    // No product to attach to yet — hold it in the local draft list;
+    // flush() persists these for real right after the product is created.
+    if (isDraft.value) {
+      if (payload.id) {
+        const idx = draftUnits.value.findIndex(u => u.id === payload.id)
+        if (idx !== -1)
+          draftUnits.value[idx] = { ...draftUnits.value[idx], ...payload }
+      } else {
+        draftUnits.value.push({
+          ...payload,
+          id: `draft-${draftCounter++}`,
+          is_base_unit: payload.is_base_unit ?? draftUnits.value.length === 0
+        })
+      }
+      dialog.value = false
+      notif(payload.id ? 'Unit updated' : 'Unit added', { type: 'success' })
+      return
+    }
+
     saving.value = true
     try {
       if (payload.id) {
@@ -325,6 +271,11 @@
   }
 
   const toggleActive = async unit => {
+    if (isDraft.value) {
+      const idx = draftUnits.value.findIndex(u => u.id === unit.id)
+      if (idx !== -1) draftUnits.value[idx].is_active = !unit.is_active
+      return
+    }
     try {
       await unitStore.updateUnit(props.productId, unit.id, {
         is_active: !unit.is_active
@@ -341,6 +292,10 @@
       message: `Are you sure you want to delete "${unit.unit_name}"?`,
       options: { type: 'warning', color: 'warning', width: 400 },
       agree: async () => {
+        if (isDraft.value) {
+          draftUnits.value = draftUnits.value.filter(u => u.id !== unit.id)
+          return
+        }
         try {
           await unitStore.deleteUnit(props.productId, unit.id)
           notif(t('messages.deleted_success'), { type: 'success' })
@@ -357,118 +312,31 @@
     })
   }
 
-  onMounted(() => unitStore.fetchUnits(props.productId))
+  // Called by the page's "Save changes" button right after the product
+  // itself is created — one request per draft unit, same as a normal
+  // "Add unit" once editing.
+  async function flush(newProductId) {
+    for (const unit of draftUnits.value) {
+      const payload = { ...unit }
+      delete payload.id
+      await unitStore.createUnit(newProductId, payload)
+    }
+  }
+  defineExpose({ flush })
+
+  onMounted(() => {
+    if (props.productId) unitStore.fetchUnits(props.productId)
+  })
 </script>
 
 <style scoped>
-  .unit-row {
-    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 12px;
-    overflow: hidden;
-  }
-
-  .unit-row-summary {
-    display: flex;
+  .how-units-toggle {
+    display: inline-flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
+    gap: 6px;
+    border: none;
+    background: transparent;
     cursor: pointer;
-    user-select: none;
-    transition: background 0.15s;
-  }
-  .unit-row-summary:hover {
-    background: rgba(var(--v-theme-surface-variant), 0.3);
-  }
-
-  .unit-icon-wrap {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: rgba(var(--v-border-color), 0.08);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .unit-name-block {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .unit-metrics {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-shrink: 0;
-  }
-
-  .metric-block {
-    text-align: right;
-    min-width: 64px;
-  }
-
-  .metric-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: rgba(var(--v-theme-on-surface), 0.45);
-    margin-bottom: 1px;
-  }
-
-  .qty-chip {
-    flex-shrink: 0;
-  }
-
-  .unit-switch {
-    flex-shrink: 0;
-  }
-
-  .unit-actions {
-    display: flex;
-    gap: 2px;
-    flex-shrink: 0;
-    border-left: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-    padding-left: 8px;
-  }
-
-  .expand-btn {
-    flex-shrink: 0;
-    color: rgba(var(--v-theme-on-surface), 0.4) !important;
-  }
-
-  .unit-detail {
-    background: rgba(var(--v-theme-surface-variant), 0.25);
-  }
-
-  .detail-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 8px;
-  }
-
-  .detail-cell {
-    background: rgb(var(--v-theme-surface));
-    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 8px;
-    padding: 10px 12px;
-  }
-
-  .detail-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: rgba(var(--v-theme-on-surface), 0.45);
-    margin-bottom: 4px;
-  }
-
-  /* Hide metric labels on very small screens, keep values */
-  @media (max-width: 600px) {
-    .metric-label {
-      display: none;
-    }
-    .unit-metrics {
-      gap: 10px;
-    }
+    padding: 0;
   }
 </style>

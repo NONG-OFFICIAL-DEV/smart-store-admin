@@ -267,36 +267,42 @@ const routes = [
         meta: { requiresAuth: true, transition: 'fade', permission: 'products.manage' }
       },
       {
-        path: '/products/create',
+        // Create and edit/view are now ONE page (ProductPage.vue, formerly
+        // ProductDetail.vue) — create mode shows only the Basics section;
+        // saving transitions in place into edit mode at /products/:id (see
+        // ProductPage.vue's own create -> router.replace flow).
+        path: '/products/new',
         name: 'ProductCreate',
-        component: () => import('@/views/products/ProductFormPage.vue'),
+        component: () => import('@/views/products/ProductPage.vue'),
         meta: {
           requiresAuth: true,
           permission: 'products.manage',
           transition: 'slide'
         }
+      },
+      {
+        path: '/products/:id',
+        name: 'ProductPage',
+        component: () => import('@/views/products/ProductPage.vue'),
+        meta: { requiresAuth: true, transition: 'slide' }
+      },
+      // ── Legacy URLs — kept as redirects so bookmarks/external links
+      //    still land somewhere real, not deleted outright. ─────────────────
+      {
+        path: '/products/create',
+        redirect: { name: 'ProductCreate' }
       },
       {
         path: '/products/:id/edit',
-        name: 'ProductEdit',
-        component: () => import('@/views/products/ProductFormPage.vue'),
-        meta: { requiresAuth: true, transition: 'slide' }
+        redirect: to => ({ name: 'ProductPage', params: { id: to.params.id } })
       },
       {
         path: '/products/:id/units',
-        name: 'ProductUnits',
-        component: () => import('@/views/products/ProductUnit.vue'),
-        meta: {
-          requiresAuth: true,
-          permission: 'products.manage',
-          transition: 'slide'
-        }
+        redirect: to => ({ name: 'ProductPage', params: { id: to.params.id } })
       },
       {
         path: '/product-details/:id',
-        name: 'productDetails',
-        component: () => import('@/views/products/ProductDetail.vue'),
-        meta: { requiresAuth: true, transition: 'slide' }
+        redirect: to => ({ name: 'ProductPage', params: { id: to.params.id } })
       },
       {
         path: '/product-modifier-groups',

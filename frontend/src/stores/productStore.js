@@ -3,12 +3,10 @@ import {
   getAllProductsApi,
   getProductByIdApi,
   createProductApi,
-  updateProductApi,
   deleteProductApi,
   attachModifierGroupsApi,
   detachModifierGroupApi,
   reorderProductModifierGroupsApi,
-  getProductForEditApi,
   updateProductApiV2,
   reorderProductsApi
 } from '../api/productService'
@@ -37,10 +35,6 @@ export const useProductStore = defineStore('product', {
       const res = await createProductApi(data)
       return res.data.data
     },
-    async updateProduct(id, data) {
-      const res = await updateProductApi(id, data)
-      return res
-    },
     async deleteProduct(id) {
       await deleteProductApi(id)
     },
@@ -63,11 +57,6 @@ export const useProductStore = defineStore('product', {
     async reorderProductModifierGroups(productId, modifierGroupIds) {
       const res = await reorderProductModifierGroupsApi(productId, modifierGroupIds)
       this.product = res.data.data
-    },
-    async fetchProductForEdit(id) {
-      const res = await getProductForEditApi(id)
-      this.product = res.data.data
-      return res.data.data
     },
     async updateProductV2(id,data) {
       const res = await updateProductApiV2(id,data)

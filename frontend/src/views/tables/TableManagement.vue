@@ -577,9 +577,8 @@
       dialog.value = false
     } catch (e) {
       // Backend validation text is always English — map the one
-      // known/expected case to a localized string (same pattern as
-      // ProductFormPage.vue's duplicate-field handling) rather than
-      // showing raw, unlocalized backend text to a Khmer-locale user.
+      // known/expected case to a localized string rather than showing
+      // raw, unlocalized backend text to a Khmer-locale user.
       const message = e?.response?.data?.errors?.table_number
         ? t('tables.messages.table_number_taken')
         : t('tables.messages.save_failed')
