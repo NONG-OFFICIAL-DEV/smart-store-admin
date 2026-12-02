@@ -82,7 +82,7 @@
 </template>
 
 <script setup>
-  import { ref, onMounted } from 'vue'
+  import { ref, computed, onMounted } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useBranchStore } from '@/stores/branchStore'
   import {
@@ -199,7 +199,11 @@
     }
   }
 
-  defineExpose({ flush })
+  // A row edited here (price/availability) but not yet saved — the leave
+  // guard uses this the same way it uses dirty form fields elsewhere.
+  const isDirty = computed(() => rows.value.some(isRowDirty))
+
+  defineExpose({ flush, isDirty })
 
   onMounted(load)
 </script>

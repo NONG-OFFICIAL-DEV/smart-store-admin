@@ -7,7 +7,8 @@
     "dev": "vite",
     "lint": "eslint . --ext .js,.ts,.vue",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:i18n": "node scripts/check-i18n.js"
   },
   "dependencies": {
     "@date-io/date-fns": "^3.2.1",

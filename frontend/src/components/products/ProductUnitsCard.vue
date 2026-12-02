@@ -322,7 +322,14 @@
       await unitStore.createUnit(newProductId, payload)
     }
   }
-  defineExpose({ flush })
+
+  // Draft units only exist locally until flush() runs — if the page
+  // navigates away before that, this is real work the leave-guard should
+  // warn about (edit mode already persists each unit immediately, so
+  // there's nothing to lose there).
+  const isDirty = computed(() => isDraft.value && draftUnits.value.length > 0)
+
+  defineExpose({ flush, isDirty })
 
   onMounted(() => {
     if (props.productId) unitStore.fetchUnits(props.productId)

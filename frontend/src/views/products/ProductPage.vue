@@ -606,13 +606,14 @@
       :loading="groupSaving"
       @saved="handleGroupDrawerSaved"
     />
+
   </div>
 </template>
 
 <script setup>
   import { ref, computed, watch, onMounted } from 'vue'
   import { storeToRefs } from 'pinia'
-  import { useRoute, useRouter } from 'vue-router'
+  import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
   import draggable from 'vuedraggable'
   import { useProductStore } from '@/stores/productStore'
   import { useProductVariantStore } from '@/stores/productVariantStore'
@@ -627,12 +628,14 @@
   import OptionGroupDrawer from '@/components/products/OptionGroupDrawer.vue'
   import ProductUnitsCard from '@/components/products/ProductUnitsCard.vue'
   import { useAppUtils, AppDatePicker } from '@nong-official-dev/core'
+  import { useConfirmDiscard } from '@/composables/useConfirmDiscard.js'
   import { useI18n } from 'vue-i18n'
   import { useCurrency } from '@/composables/useCurrency_v2.js'
 
   const { format, currencySymbol } = useCurrency()
   const { t } = useI18n()
   const { confirm, notif } = useAppUtils()
+  const { confirmDiscard } = useConfirmDiscard()
   const route = useRoute()
   const router = useRouter()
 
@@ -749,12 +752,16 @@
   const branchOverridesRef = ref(null)
   const productUnitsRef = ref(null)
   const basicsForm = ref(defaultBasicsForm())
+  // Snapshot taken right after every hydrate/reset — compared against the
+  // live form to drive the leave-guard below, not used for anything else.
+  const originalBasicsForm = ref(defaultBasicsForm())
   const imageFile = ref(null)
   const imagePreview = ref(null)
   const savingBasics = ref(false)
 
   function resetBasicsForm() {
     basicsForm.value = defaultBasicsForm()
+    originalBasicsForm.value = defaultBasicsForm()
     imageFile.value = null
     imagePreview.value = null
   }
@@ -780,6 +787,7 @@
       expiry_date: item.expiry_date ?? null,
       supplier_code: item.supplier_code ?? null
     }
+    originalBasicsForm.value = JSON.parse(JSON.stringify(basicsForm.value))
     imagePreview.value = item.image_url ?? null
     imageFile.value = null
   }
@@ -885,6 +893,7 @@
         }
 
         notif(t('products.messages.created'), { type: 'success' })
+        skipLeaveGuard.value = true
         router.replace({ name: 'ProductPage', params: { id: created.id } })
       } else {
         await productStore.updateProductV2(product.value.id, payload)
@@ -1203,6 +1212,30 @@
     },
     { immediate: true }
   )
+
+  // ── Unsaved-changes guard — covers the header's back button, breadcrumb
+  // links, and sidebar navigation alike (all go through vue-router). Does
+  // NOT cover closing the browser tab/typing a new URL — that's outside
+  // vue-router's reach entirely. ─────────────────────────────────────────
+  const basicsDirty = computed(
+    () =>
+      !!imageFile.value ||
+      JSON.stringify(basicsForm.value) !== JSON.stringify(originalBasicsForm.value)
+  )
+  const dirty = computed(
+    () =>
+      basicsDirty.value ||
+      (isCreateMode.value &&
+        (localSizes.value.length > 0 || localGroups.value.length > 0)) ||
+      (productUnitsRef.value?.isDirty ?? false) ||
+      (branchOverridesRef.value?.isDirty ?? false)
+  )
+
+  const skipLeaveGuard = ref(false)
+  onBeforeRouteLeave(() => {
+    if (skipLeaveGuard.value) return true
+    return confirmDiscard(dirty.value)
+  })
 </script>
 
 <style scoped>
