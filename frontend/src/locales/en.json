@@ -3907,7 +3907,13 @@
     "telegram_link_desc": "Link your Telegram to get <strong>instant alerts</strong> for purchases, stock updates, and approvals directly on your phone.",
     "connect_telegram": "Connect Telegram Bot",
     "mark_as_read": "Mark as read",
-    "no_notifications": "You have no notifications at this time."
+    "no_notifications": "You have no notifications at this time.",
+    "no_matching": "No notifications match your filters.",
+    "clear_filters": "Clear filters",
+    "search_placeholder": "Search notifications...",
+    "unread_only": "Unread only",
+    "unread_count": "{n} unread notification | {n} unread notifications",
+    "all_caught_up": "You're all caught up"
   },
   "integrations": {
     "title": "Integrations",
